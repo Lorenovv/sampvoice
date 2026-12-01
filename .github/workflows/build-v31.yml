@@ -1,0 +1,62 @@
+name: Build SampVoice v3.1 (Malinovka)
+
+on:
+  push:
+    branches: [ malinovka-v3 ]
+  workflow_dispatch:
+
+jobs:
+  build-client:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Add MSBuild to PATH
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Install legacy DirectX headers and libraries
+        shell: pwsh
+        run: nuget install Microsoft.DXSDK.D3DX -Version 9.29.952.8 -OutputDirectory packages
+
+      - name: Build 32-bit SampVoice v3.1 client (SA-MP R1)
+        shell: pwsh
+        run: >-
+          msbuild client/client.vcxproj
+          /p:Configuration=Release
+          /p:Platform=Win32
+          /p:PlatformToolset=v143
+          /p:WindowsTargetPlatformVersion=10.0
+          /p:D3DX_INCLUDE_PATH="$env:GITHUB_WORKSPACE\packages\Microsoft.DXSDK.D3DX.9.29.952.8\build\native\include"
+          /p:D3DX_LIBRARY_PATH="$env:GITHUB_WORKSPACE\packages\Microsoft.DXSDK.D3DX.9.29.952.8\build\native\release\lib\x86"
+
+      - name: Upload client artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sampvoice-v31-client-r1
+          path: |
+            bin/sampvoice.asi
+            setup/files/*.dll
+          if-no-files-found: error
+
+  build-server:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install 32-bit compiler support
+        run: sudo apt-get update && sudo apt-get install -y g++-multilib gcc-multilib
+
+      - name: Build 32-bit Linux sampvoice.so
+        run: make -C server
+
+      - name: Verify ELF 32-bit
+        run: file server/sampvoice.so | grep -F 'ELF 32-bit'
+
+      - name: Upload server artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sampvoice-v31-server-linux
+          path: |
+            server/sampvoice.so
+            server/sampvoice.inc
+          if-no-files-found: error
