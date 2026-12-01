@@ -10,6 +10,7 @@
 #include "Record.h"
 
 #include <algorithm>
+#include <cmath>
 
 #include <util/Logger.h>
 
@@ -255,6 +256,7 @@ void Record::Free() noexcept
     Logger::LogToFile("[sv:dbg:record:free] : module releasing...");
 
     Record::StopRecording();
+    Record::vadMode = false;
     BASS_ChannelStop(Record::recordChannel);
     BASS_RecordFree();
 
@@ -288,21 +290,94 @@ void Record::Tick() noexcept
     }
 }
 
-DWORD Record::GetFrame(BYTE* const bufferPtr, const DWORD bufferSize) noexcept
+void Record::SetVadMode(const bool vadEnable) noexcept
 {
-    if (!Record::initStatus || !Record::recordStatus || Record::checkStatus)
-        return NULL;
+    Record::vadMode = vadEnable;
+
+    if (!Record::initStatus || Record::checkStatus)
+        return;
+
+    if (vadEnable && PluginConfig::GetMicroEnable())
+    {
+        BASS_ChannelPlay(Record::recordChannel, FALSE);
+    }
+    else if (!Record::recordStatus)
+    {
+        BASS_ChannelPause(Record::recordChannel);
+        opus_encoder_ctl(Record::encoder, OPUS_RESET_STATE);
+
+        const auto bufferSize = BASS_ChannelGetData(Record::recordChannel, nullptr, BASS_DATA_AVAILABLE);
+        if (bufferSize != -1 && bufferSize != 0)
+            BASS_ChannelGetData(Record::recordChannel, nullptr, bufferSize);
+    }
+}
+
+bool Record::IsVadMode() noexcept
+{
+    return Record::vadMode;
+}
+
+bool Record::ReadFrame(float& outRms) noexcept
+{
+    outRms = 0.f;
+
+    if (!Record::initStatus || Record::checkStatus)
+        return false;
+
+    if (!Record::recordStatus && !Record::vadMode)
+        return false;
 
     const auto cBufferSize = BASS_ChannelGetData(Record::recordChannel, nullptr, BASS_DATA_AVAILABLE);
-    if (cBufferSize == -1 || cBufferSize < SV::kFrameSizeInBytes) return NULL;
+    if (cBufferSize == -1 || cBufferSize < SV::kFrameSizeInBytes)
+        return false;
 
     if (BASS_ChannelGetData(Record::recordChannel, Record::encBuffer.data(),
-        SV::kFrameSizeInBytes) != SV::kFrameSizeInBytes) return NULL;
+        SV::kFrameSizeInBytes) != SV::kFrameSizeInBytes)
+        return false;
+
+    const int micVol = std::clamp(PluginConfig::GetMicroVolume(), 0, 100);
+    const float gain = static_cast<float>(micVol) / 100.f;
+
+    double sumSq = 0.0;
+
+    for (std::size_t i { 0 }; i < Record::encBuffer.size(); ++i)
+    {
+        if (micVol != 100)
+        {
+            const int scaled = static_cast<int>(std::lroundf(
+                static_cast<float>(Record::encBuffer[i]) * gain));
+            Record::encBuffer[i] = static_cast<opus_int16>(std::clamp(scaled, -32768, 32767));
+        }
+
+        const double norm = static_cast<double>(Record::encBuffer[i]) / 32768.0;
+        sumSq += norm * norm;
+    }
+
+    outRms = static_cast<float>(std::sqrt(sumSq / static_cast<double>(Record::encBuffer.size())));
+    return true;
+}
+
+DWORD Record::EncodeFrame(BYTE* const bufferPtr, const DWORD bufferSize) noexcept
+{
+    if (!Record::initStatus || Record::checkStatus)
+        return NULL;
 
     const auto encDataLength = opus_encode(Record::encoder, Record::encBuffer.data(),
         SV::kFrameSizeInSamples, bufferPtr, bufferSize);
 
     return encDataLength > 0 ? static_cast<DWORD>(encDataLength) : NULL;
+}
+
+DWORD Record::GetFrame(BYTE* const bufferPtr, const DWORD bufferSize) noexcept
+{
+    if (!Record::recordStatus)
+        return NULL;
+
+    float rms { 0.f };
+    if (!Record::ReadFrame(rms))
+        return NULL;
+
+    return Record::EncodeFrame(bufferPtr, bufferSize);
 }
 
 bool Record::HasMicro() noexcept
@@ -352,13 +427,17 @@ void Record::StopRecording() noexcept
     if (Record::checkStatus)
         return;
 
-    BASS_ChannelPause(Record::recordChannel);
     opus_encoder_ctl(Record::encoder, OPUS_RESET_STATE);
+
+    if (Record::vadMode && PluginConfig::GetMicroEnable())
+        return;
+
+    BASS_ChannelPause(Record::recordChannel);
 
     Logger::LogToFile("[sv:dbg:record:stoprecording] : channel recording stoped");
 
     const auto bufferSize = BASS_ChannelGetData(Record::recordChannel, nullptr, BASS_DATA_AVAILABLE);
-    if (bufferSize == -1 && bufferSize == 0) return;
+    if (bufferSize == -1 || bufferSize == 0) return;
 
     BASS_ChannelGetData(Record::recordChannel, nullptr, bufferSize);
 }
@@ -425,14 +504,18 @@ void Record::SetMicroEnable(const bool microEnable) noexcept
         Record::StopRecording();
         Record::StopChecking();
     }
+    else if (Record::vadMode && !Record::checkStatus)
+    {
+        BASS_ChannelPlay(Record::recordChannel, FALSE);
+    }
 }
 
 void Record::SetMicroVolume(const int microVolume) noexcept
 {
+    PluginConfig::SetMicroVolume(std::clamp(microVolume, 0, 100));
+
     if (!Record::initStatus)
         return;
-
-    PluginConfig::SetMicroVolume(std::clamp(microVolume, 0, 100));
 
     BASS_RecordSetInput(-1, BASS_INPUT_ON, static_cast<float>
         (PluginConfig::GetMicroVolume()) / 100.f);
@@ -461,8 +544,13 @@ void Record::SetMicroDevice(const int deviceIndex) noexcept
         BASS_RecordInit(Record::deviceNumbersList[Record::usedDeviceIndex = oldDevIndex]) == FALSE)
         return;
 
-    Record::recordChannel = BASS_RecordStart(SV::kFrequency, 1, !Record::recordStatus &&
-        !Record::checkStatus ? BASS_RECORD_PAUSE : NULL, nullptr, nullptr);
+    const bool activeCapture = Record::recordStatus || Record::checkStatus ||
+        (Record::vadMode && PluginConfig::GetMicroEnable());
+
+    Record::recordChannel = BASS_RecordStart(SV::kFrequency, 1,
+        !activeCapture ? BASS_RECORD_PAUSE : NULL, nullptr, nullptr);
+
+    Record::SetMicroVolume(PluginConfig::GetMicroVolume());
 
     PluginConfig::SetDeviceName(Record::deviceNamesList[Record::usedDeviceIndex]);
 }
@@ -471,12 +559,18 @@ void Record::SyncConfigs() noexcept
 {
     Record::SetMicroEnable(PluginConfig::GetMicroEnable());
     Record::SetMicroVolume(PluginConfig::GetMicroVolume());
+    Record::SetVadMode(PluginConfig::GetInputMode() == 2);
 }
 
 void Record::ResetConfigs() noexcept
 {
     PluginConfig::SetMicroEnable(PluginConfig::kDefValMicroEnable);
     PluginConfig::SetMicroVolume(PluginConfig::kDefValMicroVolume);
+    PluginConfig::SetInputMode(PluginConfig::kDefValInputMode);
+    PluginConfig::SetTalkKey(PluginConfig::kDefValTalkKey);
+    PluginConfig::SetRadioKey(PluginConfig::kDefValRadioKey);
+    PluginConfig::SetRadioVolume(PluginConfig::kDefValRadioVolume);
+    PluginConfig::SetSensitivity(PluginConfig::kDefValSensitivity);
 }
 
 const std::vector<std::string>& Record::GetDeviceNamesList() noexcept
@@ -493,6 +587,7 @@ bool Record::initStatus { false };
 
 bool Record::checkStatus { false };
 bool Record::recordStatus { false };
+bool Record::vadMode { false };
 
 HRECORD Record::recordChannel { NULL };
 OpusEncoder* Record::encoder { nullptr };

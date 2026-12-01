@@ -89,7 +89,7 @@ void MicroIcon::SetPassiveIcon() noexcept
     MicroIcon::alphaLevelMutedIcon = 0;
     MicroIcon::alphaLevelDeviationMutedIcon = 0;
 
-    MicroIcon::alphaLevelPassiveIcon = 255;
+    MicroIcon::alphaLevelPassiveIcon = 0;
     MicroIcon::alphaLevelDeviationPassiveIcon = 0;
 }
 
@@ -120,12 +120,14 @@ void MicroIcon::SwitchToPassiveIcon() noexcept
     MicroIcon::alphaLevelDeviationActiveIcon = kAlphaLevelDecrementDeviation;
     MicroIcon::alphaLevelDeviationMutedIcon = kAlphaLevelDecrementDeviation;
 
-    MicroIcon::alphaLevelDeviationPassiveIcon = kAlphaLevelIncrementDeviation;
+    MicroIcon::alphaLevelPassiveIcon = 0;
+    MicroIcon::alphaLevelDeviationPassiveIcon = 0;
 }
 
 void MicroIcon::SwitchToActiveIcon() noexcept
 {
-    MicroIcon::alphaLevelDeviationPassiveIcon = kAlphaLevelDecrementDeviation;
+    MicroIcon::alphaLevelPassiveIcon = 0;
+    MicroIcon::alphaLevelDeviationPassiveIcon = 0;
     MicroIcon::alphaLevelDeviationMutedIcon = kAlphaLevelDecrementDeviation;
 
     MicroIcon::alphaLevelDeviationActiveIcon = kAlphaLevelIncrementDeviation;
@@ -133,7 +135,8 @@ void MicroIcon::SwitchToActiveIcon() noexcept
 
 void MicroIcon::SwitchToMutedIcon() noexcept
 {
-    MicroIcon::alphaLevelDeviationPassiveIcon = kAlphaLevelDecrementDeviation;
+    MicroIcon::alphaLevelPassiveIcon = 0;
+    MicroIcon::alphaLevelDeviationPassiveIcon = 0;
     MicroIcon::alphaLevelDeviationActiveIcon = kAlphaLevelDecrementDeviation;
 
     MicroIcon::alphaLevelDeviationMutedIcon = kAlphaLevelIncrementDeviation;
@@ -159,28 +162,17 @@ void MicroIcon::Render() noexcept
 
     if (vIconX < 0.f || vIconY < 0.f)
     {
-        CRect radarRect;
+        float scrW { 0.f }, scrH { 0.f };
 
-        if (!GameUtil::GetRadarRect(radarRect))
+        if (!Render::GetScreenSize(scrW, scrH))
             return;
 
-        float vIconPadding { 0.f };
-
-        if (!Render::ConvertBaseYValueToScreenYValue(kBaseIconPadding, vIconPadding))
-            return;
-
-        vIconX = radarRect.left + (radarRect.right - radarRect.left) / 2.f;
-        vIconY = radarRect.top - (vIconPadding + vIconSize / 2.f);
+        vIconX = scrW * 0.5f;
+        vIconY = scrH * 0.62f;
     }
 
     vIconX -= vIconSize / 2.f;
     vIconY -= vIconSize / 2.f;
-
-    if (MicroIcon::alphaLevelPassiveIcon > 0)
-    {
-        MicroIcon::tPassiveIcon->Draw(vIconX, vIconY, vIconSize, vIconSize, (PluginConfig::GetMicroIconColor() &
-            0x00ffffff) | (MicroIcon::alphaLevelPassiveIcon << 24), PluginConfig::GetMicroIconAngle());
-    }
 
     if (MicroIcon::alphaLevelActiveIcon > 0)
     {

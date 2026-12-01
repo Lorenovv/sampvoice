@@ -265,6 +265,25 @@ public:
 
     virtual void    SvEffectDelete                 (Effect* effect) = 0;
 
+    // --------------------------------------------------------------------------
+
+    virtual bool    SvApplyClientSettings          (uint16_t playerid,
+                                                    uint8_t mode,
+                                                    uint8_t talkKey,
+                                                    uint8_t radioKey,
+                                                    uint8_t microVolume,
+                                                    uint16_t playersVolume,
+                                                    uint16_t radioVolume,
+                                                    uint8_t sensitivity,
+                                                    uint8_t sound3d,
+                                                    uint8_t directSound,
+                                                    int8_t deviceIndex) = 0;
+
+    virtual bool    SvResetClientSettings          (uint16_t playerid) = 0;
+
+    virtual bool    SvSetVoiceUiState              (uint16_t playerid,
+                                                    bool open) = 0;
+
 };
 
 using PawnInterfacePtr = std::unique_ptr<PawnInterface>;
@@ -279,6 +298,9 @@ public:
 
     static void OnPlayerActivationKeyPressForAll(uint16_t playerid, uint8_t keyid) noexcept;
     static void OnPlayerActivationKeyReleaseForAll(uint16_t playerid, uint8_t keyid) noexcept;
+    static void OnPlayerVoiceDevicesForAll(uint16_t playerid, int selected, int count, const std::string& devices) noexcept;
+    static void OnPlayerVoiceSyncForAll(uint16_t playerid, uint8_t mode, uint8_t kt, uint8_t kr,
+        uint8_t mv, uint16_t pv, uint16_t rv, uint8_t sens, uint8_t s3d, uint8_t ds, int8_t devIndex) noexcept;
 
 private:
 
@@ -334,6 +356,9 @@ private:
     static cell AMX_NATIVE_CALL n_SvEffectAttachStream(AMX* amx, cell* params);
     static cell AMX_NATIVE_CALL n_SvEffectDetachStream(AMX* amx, cell* params);
     static cell AMX_NATIVE_CALL n_SvEffectDelete(AMX* amx, cell* params);
+    static cell AMX_NATIVE_CALL n_SvApplyClientSettings(AMX* amx, cell* params);
+    static cell AMX_NATIVE_CALL n_SvResetClientSettings(AMX* amx, cell* params);
+    static cell AMX_NATIVE_CALL n_SvSetVoiceUiState(AMX* amx, cell* params);
 
 private:
 
@@ -372,6 +397,22 @@ private:
             return returnValue;
         }
 
+        cell CallVoiceDevices(const uint16_t playerid, const int selected,
+                              const int count, const std::string& devices) const noexcept
+        {
+            cell returnValue { NULL };
+            cell amxAddr { 0 };
+
+            amx_PushString(this->amx, &amxAddr, nullptr, devices.c_str(), 0, 0);
+            amx_Push(this->amx, static_cast<cell>(count));
+            amx_Push(this->amx, static_cast<cell>(selected));
+            amx_Push(this->amx, static_cast<cell>(playerid));
+            amx_Exec(this->amx, &returnValue, this->index);
+            amx_Release(this->amx, amxAddr);
+
+            return returnValue;
+        }
+
     private:
 
         AMX* amx { nullptr };
@@ -381,5 +422,7 @@ private:
 
     static std::vector<AmxCallback> callbacksOnPlayerActivationKeyPress;
     static std::vector<AmxCallback> callbacksOnPlayerActivationKeyRelease;
+    static std::vector<AmxCallback> callbacksOnPlayerVoiceDevices;
+    static std::vector<AmxCallback> callbacksOnPlayerVoiceSync;
 
 };

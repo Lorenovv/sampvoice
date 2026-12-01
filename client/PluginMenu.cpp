@@ -861,12 +861,6 @@ LRESULT PluginMenu::WindowProc(const HWND hWnd, const UINT uMsg,
     if (!PluginMenu::initStatus)
         return FALSE;
 
-    if (uMsg == WM_KEYDOWN && static_cast<BYTE>(wParam) == 0x7A)
-    {
-        if (!PluginMenu::Show()) PluginMenu::Hide();
-        return TRUE;
-    }
-
     if (!PluginMenu::showStatus && !PluginMenu::bMicroMovement)
         return FALSE;
 

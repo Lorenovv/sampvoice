@@ -29,16 +29,23 @@ public:
         upon receipt of the value, are converted to the screen resolution by the CRender module
     */
 
-    static constexpr int      kConfigVersion            = 2;
+    static constexpr int      kConfigVersion            = 3;
     static constexpr bool     kDefValSoundEnable        = true;
     static constexpr int      kDefValSoundVolume        = 100;
     static constexpr bool     kDefValSoundBalancer      = false;
     static constexpr bool     kDefValSoundFilter        = false;
+    static constexpr bool     kDefValSound3D            = true;
+    static constexpr bool     kDefValDirectSound        = false;
     static constexpr float    kDefValSpeakerIconScale   = 1.f;
     static constexpr int      kDefValSpeakerIconOffsetX = 0;
     static constexpr int      kDefValSpeakerIconOffsetY = 0;
     static constexpr bool     kDefValMicroEnable        = true;
-    static constexpr int      kDefValMicroVolume        = 75;
+    static constexpr int      kDefValMicroVolume        = 100;
+    static constexpr int      kDefValInputMode          = 1;
+    static constexpr BYTE     kDefValTalkKey            = 0x5A;
+    static constexpr BYTE     kDefValRadioKey           = 0x58;
+    static constexpr int      kDefValRadioVolume        = 100;
+    static constexpr int      kDefValSensitivity        = 0;
     static constexpr float    kDefValMicroIconScale     = 1.f;
     static constexpr int      kDefValMicroIconPositionX = -100;
     static constexpr int      kDefValMicroIconPositionY = -100;
@@ -67,11 +74,18 @@ public:
     static int GetSoundVolume() noexcept;
     static bool GetSoundBalancer() noexcept;
     static bool GetSoundFilter() noexcept;
+    static bool GetSound3D() noexcept;
+    static bool GetDirectSound() noexcept;
     static float GetSpeakerIconScale() noexcept;
     static int GetSpeakerIconOffsetX() noexcept;
     static int GetSpeakerIconOffsetY() noexcept;
     static bool GetMicroEnable() noexcept;
     static int GetMicroVolume() noexcept;
+    static int GetInputMode() noexcept;
+    static BYTE GetTalkKey() noexcept;
+    static BYTE GetRadioKey() noexcept;
+    static int GetRadioVolume() noexcept;
+    static int GetSensitivity() noexcept;
     static const std::string& GetDeviceName() noexcept;
     static float GetMicroIconScale() noexcept;
     static int GetMicroIconPositionX() noexcept;
@@ -83,11 +97,18 @@ public:
     static void SetSoundVolume(int soundVolume) noexcept;
     static void SetSoundBalancer(bool soundBalancer) noexcept;
     static void SetSoundFilter(bool soundFilter) noexcept;
+    static void SetSound3D(bool sound3d) noexcept;
+    static void SetDirectSound(bool directSound) noexcept;
     static void SetSpeakerIconScale(float speakerIconScale) noexcept;
     static void SetSpeakerIconOffsetX(int speakerIconOffsetX) noexcept;
     static void SetSpeakerIconOffsetY(int speakerIconOffsetY) noexcept;
     static void SetMicroEnable(bool microEnable) noexcept;
     static void SetMicroVolume(int microVolume) noexcept;
+    static void SetInputMode(int inputMode) noexcept;
+    static void SetTalkKey(BYTE talkKey) noexcept;
+    static void SetRadioKey(BYTE radioKey) noexcept;
+    static void SetRadioVolume(int radioVolume) noexcept;
+    static void SetSensitivity(int sensitivity) noexcept;
     static void SetDeviceName(std::string deviceName) noexcept;
     static void SetMicroIconScale(float microIconScale) noexcept;
     static void SetMicroIconPositionX(int microIconPositionX) noexcept;
@@ -108,6 +129,8 @@ private:
     static int soundVolume;
     static bool soundBalancer;
     static bool soundFilter;
+    static bool sound3d;
+    static bool directSound;
 
     static float speakerIconScale;
     static int speakerIconOffsetX;
@@ -115,6 +138,11 @@ private:
 
     static bool microEnable;
     static int microVolume;
+    static int inputMode;
+    static BYTE talkKey;
+    static BYTE radioKey;
+    static int radioVolume;
+    static int sensitivity;
     static std::string deviceName;
 
     static float microIconScale;

@@ -34,6 +34,7 @@
 #include "DynamicLocalStreamAtObject.h"
 
 #include <atomic>
+#include <cstring>
 #include <ctime>
 #include <vector>
 #include <map>
@@ -628,6 +629,55 @@ namespace SV
             delete effect;
         }
 
+        // -------------------------------------------------------------------------------------
+
+        bool SvApplyClientSettings(const uint16_t playerId, const uint8_t mode,
+            const uint8_t talkKey, const uint8_t radioKey, const uint8_t microVolume,
+            const uint16_t playersVolume, const uint16_t radioVolume,
+            const uint8_t sensitivity, const uint8_t sound3d,
+            const uint8_t directSound, const int8_t deviceIndex) override
+        {
+            if (!PlayerStore::IsPlayerHasPlugin(playerId)) return false;
+
+            ControlPacket* controlPacket { nullptr };
+            PackAlloca(controlPacket, SV::ControlPacketType::applyConfig, sizeof(SV::VoiceConfigPacket));
+
+            auto* cfg = PackGetStruct(controlPacket, SV::VoiceConfigPacket);
+            cfg->mode = mode;
+            cfg->talkKey = talkKey;
+            cfg->radioKey = radioKey;
+            cfg->microVolume = microVolume;
+            cfg->playersVolume = playersVolume;
+            cfg->radioVolume = radioVolume;
+            cfg->sensitivity = sensitivity;
+            cfg->sound3d = sound3d;
+            cfg->directSound = directSound;
+            cfg->deviceIndex = deviceIndex;
+
+            return Network::SendControlPacket(playerId, *controlPacket);
+        }
+
+        bool SvResetClientSettings(const uint16_t playerId) override
+        {
+            if (!PlayerStore::IsPlayerHasPlugin(playerId)) return false;
+
+            ControlPacket* controlPacket { nullptr };
+            PackAlloca(controlPacket, SV::ControlPacketType::resetConfig, NULL);
+
+            return Network::SendControlPacket(playerId, *controlPacket);
+        }
+
+        bool SvSetVoiceUiState(const uint16_t playerId, const bool open) override
+        {
+            if (!PlayerStore::IsPlayerHasPlugin(playerId)) return false;
+
+            ControlPacket* controlPacket { nullptr };
+            PackAlloca(controlPacket, SV::ControlPacketType::voiceUiState, sizeof(SV::VoiceUiStatePacket));
+            PackGetStruct(controlPacket, SV::VoiceUiStatePacket)->open = open ? 1 : 0;
+
+            return Network::SendControlPacket(playerId, *controlPacket);
+        }
+
     };
 
     void ConnectHandler(const uint16_t playerId, const SV::ConnectPacket& connectStruct) noexcept
@@ -693,6 +743,31 @@ namespace SV
                     if (!releaseKeyAllowStatus) break;
 
                     Pawn::OnPlayerActivationKeyReleaseForAll(senderId, keyId);
+                } break;
+                case SV::ControlPacketType::syncDevices:
+                {
+                    const auto stData = PackGetStruct(&controlPacketRef, SV::SyncDevicesPacket);
+                    if (controlPacketRef->length < sizeof(*stData)) break;
+
+                    const std::size_t maxLen = controlPacketRef->length - sizeof(*stData);
+                    const std::size_t actualLen = strnlen(stData->names, maxLen);
+                    const std::string devices(stData->names, actualLen);
+
+                    Pawn::OnPlayerVoiceDevicesForAll(senderId,
+                        static_cast<int>(stData->selectedIndex),
+                        static_cast<int>(stData->count),
+                        devices);
+                } break;
+                case SV::ControlPacketType::syncConfig:
+                {
+                    const auto stData = PackGetStruct(&controlPacketRef, SV::VoiceConfigPacket);
+                    if (controlPacketRef->length != sizeof(*stData)) break;
+
+                    Pawn::OnPlayerVoiceSyncForAll(senderId,
+                        stData->mode, stData->talkKey, stData->radioKey,
+                        stData->microVolume, stData->playersVolume, stData->radioVolume,
+                        stData->sensitivity, stData->sound3d, stData->directSound,
+                        stData->deviceIndex);
                 } break;
             }
         }

@@ -100,6 +100,22 @@ bool Playback::GetSoundFilter() noexcept
     return PluginConfig::GetSoundFilter();
 }
 
+bool Playback::GetSound3D() noexcept
+{
+    return PluginConfig::GetSound3D();
+}
+
+bool Playback::GetDirectSound() noexcept
+{
+    return PluginConfig::GetDirectSound();
+}
+
+float Playback::GetPlayerGainMultiplier() noexcept
+{
+    const int vol = std::clamp(PluginConfig::GetSoundVolume(), 0, 200);
+    return vol > 100 ? static_cast<float>(vol) / 100.f : 1.f;
+}
+
 void Playback::SetSoundEnable(const bool soundEnable) noexcept
 {
     if (!Playback::loadStatus) return;
@@ -107,19 +123,29 @@ void Playback::SetSoundEnable(const bool soundEnable) noexcept
     PluginConfig::SetSoundEnable(soundEnable);
 
     if (!PluginConfig::GetSoundEnable()) BASS_SetConfig(BASS_CONFIG_GVOL_STREAM, 0);
-    else BASS_SetConfig(BASS_CONFIG_GVOL_STREAM, 100 * PluginConfig::GetSoundVolume());
+    else BASS_SetConfig(BASS_CONFIG_GVOL_STREAM, 100 * std::clamp(PluginConfig::GetSoundVolume(), 0, 100));
 }
 
 void Playback::SetSoundVolume(const int soundVolume) noexcept
 {
-    if (!Playback::loadStatus) return;
+    PluginConfig::SetSoundVolume(std::clamp(soundVolume, 0, 200));
 
-    PluginConfig::SetSoundVolume(std::clamp(soundVolume, 0, 100));
+    if (!Playback::loadStatus) return;
 
     if (PluginConfig::GetSoundEnable())
     {
-        BASS_SetConfig(BASS_CONFIG_GVOL_STREAM, 100 * PluginConfig::GetSoundVolume());
+        BASS_SetConfig(BASS_CONFIG_GVOL_STREAM, 100 * std::clamp(PluginConfig::GetSoundVolume(), 0, 100));
     }
+}
+
+void Playback::SetSound3D(const bool sound3d) noexcept
+{
+    PluginConfig::SetSound3D(sound3d);
+}
+
+void Playback::SetDirectSound(const bool directSound) noexcept
+{
+    PluginConfig::SetDirectSound(directSound);
 }
 
 void Playback::SetSoundBalancer(const bool soundBalancer) noexcept
@@ -209,6 +235,8 @@ void Playback::SyncConfigs() noexcept
     Playback::SetSoundVolume(PluginConfig::GetSoundVolume());
     Playback::SetSoundBalancer(PluginConfig::GetSoundBalancer());
     Playback::SetSoundFilter(PluginConfig::GetSoundFilter());
+    Playback::SetSound3D(PluginConfig::GetSound3D());
+    Playback::SetDirectSound(PluginConfig::GetDirectSound());
 }
 
 void Playback::ResetConfigs() noexcept
@@ -217,6 +245,8 @@ void Playback::ResetConfigs() noexcept
     PluginConfig::SetSoundVolume(PluginConfig::kDefValSoundVolume);
     PluginConfig::SetSoundBalancer(PluginConfig::kDefValSoundBalancer);
     PluginConfig::SetSoundFilter(PluginConfig::kDefValSoundFilter);
+    PluginConfig::SetSound3D(PluginConfig::kDefValSound3D);
+    PluginConfig::SetDirectSound(PluginConfig::kDefValDirectSound);
 }
 
 BOOL WINAPI Playback::BassInitHookFunc(const int device, const DWORD freq, const DWORD flags,
@@ -235,11 +265,13 @@ BOOL WINAPI Playback::BassInitHookFunc(const int device, const DWORD freq, const
     Logger::LogToFile("[sv:dbg:playback:bassinithook] : hooked function BASS_Init(device:%d, "
         "freq:%u, flags:0x%x, win:0x%x, dsguid:0x%x)...", device, freq, flags, win, dsguid);
 
+    const DWORD extraFlags = PluginConfig::GetDirectSound() ? BASS_DEVICE_DSOUND : 0;
+
     Logger::LogToFile("[sv:dbg:playback:bassinithook] : calling function BASS_Init(device:%d, "
         "freq:%u, flags:0x%x, win:0x%x, dsguid:0x%x)...", device, SV::kFrequency, BASS_DEVICE_MONO |
-                                                          BASS_DEVICE_3D | flags, win, dsguid);
+                                                          BASS_DEVICE_3D | extraFlags | flags, win, dsguid);
 
-    if (BASS_Init(device, SV::kFrequency, BASS_DEVICE_MONO | BASS_DEVICE_3D | flags, win, dsguid) == FALSE)
+    if (BASS_Init(device, SV::kFrequency, BASS_DEVICE_MONO | BASS_DEVICE_3D | extraFlags | flags, win, dsguid) == FALSE)
     {
         Logger::LogToFile("[sv:err:playback:bassinithook] : failed to init bass library (code:%d)", BASS_ErrorGetCode());
         return FALSE;

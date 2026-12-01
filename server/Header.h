@@ -70,7 +70,16 @@ namespace SV
             setStreamParameter,
             slideStreamParameter,
             createEffect,
-            deleteEffect
+            deleteEffect,
+
+            // Malinovka CEF voice settings sync
+            // ---------------------
+
+            syncConfig,
+            applyConfig,
+            resetConfig,
+            syncDevices,
+            voiceUiState
         };
     };
 
@@ -232,6 +241,32 @@ namespace SV
     {
         uint32_t stream;
         uint32_t effect;
+    };
+
+    struct VoiceConfigPacket
+    {
+        uint8_t  mode;
+        uint8_t  talkKey;
+        uint8_t  radioKey;
+        uint8_t  microVolume;
+        uint16_t playersVolume;
+        uint16_t radioVolume;
+        uint8_t  sensitivity;
+        uint8_t  sound3d;
+        uint8_t  directSound;
+        int8_t   deviceIndex;
+    };
+
+    struct SyncDevicesPacket
+    {
+        int8_t  selectedIndex;
+        uint8_t count;
+        char    names[];
+    };
+
+    struct VoiceUiStatePacket
+    {
+        uint8_t open;
     };
 
 #pragma pack(pop)

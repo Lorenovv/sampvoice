@@ -31,13 +31,18 @@ public:
 
     static bool GetSoundEnable() noexcept;
     static int GetSoundVolume() noexcept;
+    static float GetPlayerGainMultiplier() noexcept;
     static bool GetSoundBalancer() noexcept;
     static bool GetSoundFilter() noexcept;
+    static bool GetSound3D() noexcept;
+    static bool GetDirectSound() noexcept;
 
     static void SetSoundEnable(bool soundEnable) noexcept;
     static void SetSoundVolume(int soundVolume) noexcept;
     static void SetSoundBalancer(bool soundBalancer) noexcept;
     static void SetSoundFilter(bool soundFilter) noexcept;
+    static void SetSound3D(bool sound3d) noexcept;
+    static void SetDirectSound(bool directSound) noexcept;
 
     static void SyncConfigs() noexcept;
     static void ResetConfigs() noexcept;

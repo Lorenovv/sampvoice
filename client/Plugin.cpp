@@ -9,11 +9,16 @@
 
 #include "Plugin.h"
 
+#include <algorithm>
 #include <cassert>
+#include <cmath>
+#include <cstring>
+#include <vector>
 
 #include <game/CRadar.h>
 #include <game/CWorld.h>
 #include <game/CSprite.h>
+#include <samp/CInput.h>
 #include <samp/CScoreboard.h>
 #include <util/Path.h>
 #include <util/GameUtil.h>
@@ -158,6 +163,8 @@ void Plugin::MainLoop()
         for (const auto& stream : Plugin::streamTable)
             stream.second->Reset();
 
+        Plugin::toggleActive = false;
+        Plugin::StopTransmit(false);
         KeyFilter::ReleaseAllKeys();
         Plugin::gameStatus = false;
     }
@@ -174,6 +181,12 @@ void Plugin::MainLoop()
     while (const auto controlPacket = Network::ReceiveControlPacket())
     {
         Plugin::ControlPacketHandler(*&*controlPacket);
+    }
+
+    if (Plugin::pendingClientSync)
+    {
+        Plugin::pendingClientSync = false;
+        Plugin::SendClientStateToServer();
     }
 
     while (const auto voicePacket = Network::ReceiveVoicePacket())
@@ -199,6 +212,34 @@ void Plugin::MainLoop()
 
     while (KeyFilter::PopEvent(keyEvent))
     {
+        const int mode = PluginConfig::GetInputMode();
+
+        if (mode == 2)
+            continue;
+
+        if (mode == 0)
+        {
+            if (keyEvent.isPressed)
+            {
+                Logger::LogToFile("[sv:dbg:plugin] : toggle key(%hhx) pressed", keyEvent.keyId);
+
+                if (!Record::GetMicroEnable() || Plugin::muteStatus || Plugin::recordBusy)
+                    continue;
+
+                if (!Plugin::toggleActive)
+                {
+                    Plugin::toggleActive = true;
+                    Plugin::StartTransmit(keyEvent.keyId);
+                }
+                else
+                {
+                    Plugin::toggleActive = false;
+                    Plugin::StopTransmit(true);
+                }
+            }
+            continue;
+        }
+
         if (keyEvent.isPressed)
         {
             Logger::LogToFile("[sv:dbg:plugin] : activation key(%hhx) pressed", keyEvent.keyId);
@@ -209,24 +250,19 @@ void Plugin::MainLoop()
             {
                 if (!Plugin::muteStatus)
                 {
-                    Plugin::recordStatus = true;
-                    MicroIcon::SwitchToActiveIcon();
-                    Record::StartRecording();
+                    Plugin::StartTransmit(keyEvent.keyId);
                 }
                 else
                 {
                     MicroIcon::SwitchToMutedIcon();
                 }
             }
-
-            if (Plugin::muteStatus) continue;
-
-            SV::PressKeyPacket pressKeyPacket {};
-
-            pressKeyPacket.keyId = keyEvent.keyId;
-
-            if (!Network::SendControlPacket(SV::ControlPacketType::pressKey, &pressKeyPacket, sizeof(pressKeyPacket)))
-                Logger::LogToFile("[sv:err:main:HookWndProc] : failed to send PressKey packet");
+            else if (!Plugin::muteStatus)
+            {
+                SV::PressKeyPacket pressKeyPacket {};
+                pressKeyPacket.keyId = keyEvent.keyId;
+                Network::SendControlPacket(SV::ControlPacketType::pressKey, &pressKeyPacket, sizeof(pressKeyPacket));
+            }
         }
         else
         {
@@ -234,34 +270,70 @@ void Plugin::MainLoop()
 
             if (!Record::GetMicroEnable()) continue;
 
-            if (!Plugin::recordBusy && Plugin::recordStatus && !keyEvent.activeKeys)
+            if (!Plugin::recordBusy && !keyEvent.activeKeys)
             {
-                MicroIcon::SwitchToPassiveIcon();
-                Plugin::recordStatus = false;
+                if (Plugin::recordStatus)
+                {
+                    Plugin::StopTransmit(true);
+                }
+                else if (Plugin::muteStatus)
+                {
+                    MicroIcon::SwitchToPassiveIcon();
+                }
             }
-
-            if (Plugin::muteStatus) continue;
-
-            SV::ReleaseKeyPacket releaseKeyPacket {};
-
-            releaseKeyPacket.keyId = keyEvent.keyId;
-
-            if (!Network::SendControlPacket(SV::ControlPacketType::releaseKey, &releaseKeyPacket, sizeof(releaseKeyPacket)))
-                Logger::LogToFile("[sv:err:main:HookWndProc] : failed to send ReleaseKey packet");
+            else if (!Plugin::muteStatus)
+            {
+                SV::ReleaseKeyPacket releaseKeyPacket {};
+                releaseKeyPacket.keyId = keyEvent.keyId;
+                Network::SendControlPacket(SV::ControlPacketType::releaseKey, &releaseKeyPacket, sizeof(releaseKeyPacket));
+            }
         }
     }
 
+    float frameRms { 0.f };
     BYTE frameBuffer[Network::kMaxVoiceDataSize];
 
-    if (const auto frameSize = Record::GetFrame(frameBuffer, sizeof(frameBuffer)))
+    while (Record::ReadFrame(frameRms))
     {
-        if (!Network::SendVoicePacket(frameBuffer, frameSize))
-            Logger::LogToFile("[sv:err:plugin] : failed to send voice packet");
-
-        if (!Plugin::recordStatus)
+        if (PluginConfig::GetInputMode() == 2 && !Plugin::recordBusy)
         {
-            Record::StopRecording();
-            Network::EndSequence();
+            if (Plugin::muteStatus || !Record::GetMicroEnable() || Plugin::voiceUiOpen)
+            {
+                if (Plugin::recordStatus)
+                    Plugin::StopTransmit(false);
+            }
+            else
+            {
+                const float normSens = static_cast<float>(std::clamp(PluginConfig::GetSensitivity(), 0, 100)) / 100.f;
+                const float threshold = 0.004f + 0.116f * std::powf(normSens, 1.8f);
+                const DWORD now = GetTickCount();
+
+                if (frameRms >= threshold)
+                {
+                    Plugin::vadLastVoiceTick = now;
+                    if (!Plugin::recordStatus)
+                        Plugin::StartTransmit(PluginConfig::GetTalkKey());
+                }
+                else if (Plugin::recordStatus && (now - Plugin::vadLastVoiceTick >= 450))
+                {
+                    Plugin::StopTransmit(false);
+                }
+            }
+        }
+
+        if (Plugin::recordStatus || Record::IsRecording())
+        {
+            if (const auto frameSize = Record::EncodeFrame(frameBuffer, sizeof(frameBuffer)))
+            {
+                if (!Network::SendVoicePacket(frameBuffer, frameSize))
+                    Logger::LogToFile("[sv:err:plugin] : failed to send voice packet");
+            }
+
+            if (!Plugin::recordStatus)
+            {
+                Record::StopRecording();
+                Network::EndSequence();
+            }
         }
     }
 }
@@ -293,6 +365,8 @@ bool Plugin::PluginInitHandler(const SV::PluginInitPacket& initPacket)
         Logger::LogToFile("[sv:inf:plugin:packet:init] : failed init record");
     }
 
+    Plugin::pendingClientSync = true;
+
     return true;
 }
 
@@ -307,9 +381,13 @@ void Plugin::ControlPacketHandler(const ControlPacket& controlPacket)
             Logger::LogToFile("[sv:dbg:plugin:muteenable]");
 
             Plugin::muteStatus = true;
+            Plugin::toggleActive = false;
             Plugin::recordStatus = false;
             Plugin::recordBusy = false;
 
+            MicroIcon::SwitchToPassiveIcon();
+            Record::StopRecording();
+            Network::EndSequence();
             KeyFilter::ReleaseAllKeys();
         } break;
         case SV::ControlPacketType::muteDisable:
@@ -538,6 +616,84 @@ void Plugin::ControlPacketHandler(const ControlPacket& controlPacket)
 
             iter->second->EffectDelete(stData.effect);
         } break;
+        case SV::ControlPacketType::applyConfig:
+        {
+            const auto& stData = *reinterpret_cast<const SV::VoiceConfigPacket*>(controlPacket.data);
+            if (controlPacket.length != sizeof(stData)) break;
+
+            Logger::LogToFile("[sv:dbg:plugin:applyconfig] : mode(%hhu), kt(0x%hhx), mv(%hhu), pv(%hu), sens(%hhu), s3d(%hhu), ds(%hhu), dev(%hhd)",
+                stData.mode, stData.talkKey, stData.microVolume, stData.playersVolume,
+                stData.sensitivity, stData.sound3d, stData.directSound, stData.deviceIndex);
+
+            const int newMode = std::clamp<int>(stData.mode, 0, 2);
+            const BYTE newTalkKey = stData.talkKey ? stData.talkKey : PluginConfig::kDefValTalkKey;
+
+            if (newMode != PluginConfig::GetInputMode() || newTalkKey != PluginConfig::GetTalkKey())
+            {
+                Plugin::toggleActive = false;
+                Plugin::StopTransmit(false);
+                KeyFilter::ReleaseAllKeys();
+            }
+
+            PluginConfig::SetInputMode(newMode);
+            PluginConfig::SetTalkKey(newTalkKey);
+            PluginConfig::SetRadioKey(stData.radioKey ? stData.radioKey : PluginConfig::kDefValRadioKey);
+            Record::SetMicroVolume(stData.microVolume);
+            Playback::SetSoundVolume(stData.playersVolume);
+            PluginConfig::SetRadioVolume(std::clamp<int>(stData.radioVolume, 0, 200));
+            PluginConfig::SetSensitivity(std::clamp<int>(stData.sensitivity, 0, 100));
+            Playback::SetSound3D(stData.sound3d != 0);
+            Playback::SetDirectSound(stData.directSound != 0);
+
+            if (stData.deviceIndex >= 0 && stData.deviceIndex != Record::GetMicroDevice())
+                Record::SetMicroDevice(stData.deviceIndex);
+
+            Record::SetVadMode(newMode == 2);
+
+            for (const auto& stream : Plugin::streamTable)
+                stream.second->SyncSoundSettings();
+
+            PluginConfig::Save(Path() / SV::kConfigFileName);
+        } break;
+        case SV::ControlPacketType::resetConfig:
+        {
+            if (controlPacket.length != 0) break;
+
+            Logger::LogToFile("[sv:dbg:plugin:resetconfig]");
+
+            Plugin::toggleActive = false;
+            Plugin::StopTransmit(false);
+            KeyFilter::ReleaseAllKeys();
+
+            PluginConfig::Reset();
+            PluginConfig::SetPlaybackLoaded(true); Playback::ResetConfigs(); Playback::SyncConfigs();
+            PluginConfig::SetSpeakerLoaded(true); SpeakerList::ResetConfigs(); SpeakerList::SyncConfigs();
+            PluginConfig::SetRecordLoaded(true); Record::ResetConfigs(); Record::SyncConfigs();
+            PluginConfig::SetMicroLoaded(true); MicroIcon::ResetConfigs(); MicroIcon::SyncConfigs();
+
+            if (!Record::GetDeviceNamesList().empty())
+                Record::SetMicroDevice(0);
+
+            for (const auto& stream : Plugin::streamTable)
+                stream.second->SyncSoundSettings();
+
+            PluginConfig::Save(Path() / SV::kConfigFileName);
+            Plugin::SendClientStateToServer();
+        } break;
+        case SV::ControlPacketType::voiceUiState:
+        {
+            const auto& stData = *reinterpret_cast<const SV::VoiceUiStatePacket*>(controlPacket.data);
+            if (controlPacket.length != sizeof(stData)) break;
+
+            Plugin::voiceUiOpen = (stData.open != 0);
+
+            if (Plugin::voiceUiOpen)
+            {
+                KeyFilter::ReleaseAllKeys();
+                if (PluginConfig::GetInputMode() != 0 && Plugin::recordStatus)
+                    Plugin::StopTransmit(false);
+            }
+        } break;
     }
 }
 
@@ -548,6 +704,11 @@ void Plugin::DisconnectHandler()
     Plugin::muteStatus = false;
     Plugin::recordStatus = false;
     Plugin::recordBusy = false;
+    Plugin::toggleActive = false;
+    Plugin::voiceUiOpen = false;
+    Plugin::pendingClientSync = false;
+
+    MicroIcon::SetPassiveIcon();
 
     if (!BlackList::Save(Plugin::blacklistFilePath))
         Logger::LogToFile("[sv:err:plugin] : failed to save blacklist file");
@@ -562,10 +723,18 @@ LRESULT CALLBACK Plugin::WindowProc(const HWND hWnd,
     if (PluginMenu::WindowProc(hWnd, uMsg, wParam, lParam))
         return TRUE;
 
+    const bool chatOpen = Samp::IsLoaded() && SAMP::pInputBox() != nullptr && SAMP::pInputBox()->m_bEnabled;
+    const bool blockPress = chatOpen || Plugin::voiceUiOpen;
+
     switch (uMsg)
     {
-        case WM_KEYDOWN: KeyFilter::PushPressEvent(static_cast<BYTE>(wParam)); break;
-        case WM_KEYUP: KeyFilter::PushReleaseEvent(static_cast<BYTE>(wParam)); break;
+        case WM_KEYDOWN:
+            if (!blockPress && (lParam & 0x40000000) == 0)
+                KeyFilter::PushPressEvent(static_cast<BYTE>(wParam));
+            break;
+        case WM_KEYUP:
+            KeyFilter::PushReleaseEvent(static_cast<BYTE>(wParam));
+            break;
     }
 
     return CallWindowProc(reinterpret_cast<WNDPROC>
@@ -670,12 +839,105 @@ void Plugin::DrawRadarHook()
     MicroIcon::Render();
 }
 
+void Plugin::StartTransmit(const BYTE keyId) noexcept
+{
+    if (Plugin::recordBusy || Plugin::recordStatus || Plugin::muteStatus || !Record::GetMicroEnable())
+        return;
+
+    Plugin::recordStatus = true;
+    Plugin::activeTalkKey = keyId;
+    MicroIcon::SwitchToActiveIcon();
+    Record::StartRecording();
+
+    SV::PressKeyPacket pressKeyPacket {};
+    pressKeyPacket.keyId = keyId;
+
+    if (!Network::SendControlPacket(SV::ControlPacketType::pressKey, &pressKeyPacket, sizeof(pressKeyPacket)))
+        Logger::LogToFile("[sv:err:plugin:starttransmit] : failed to send PressKey packet");
+}
+
+void Plugin::StopTransmit(const bool drainLastFrame) noexcept
+{
+    MicroIcon::SwitchToPassiveIcon();
+
+    if (!Plugin::recordStatus)
+        return;
+
+    Plugin::recordStatus = false;
+
+    SV::ReleaseKeyPacket releaseKeyPacket {};
+    releaseKeyPacket.keyId = Plugin::activeTalkKey;
+
+    if (!Network::SendControlPacket(SV::ControlPacketType::releaseKey, &releaseKeyPacket, sizeof(releaseKeyPacket)))
+        Logger::LogToFile("[sv:err:plugin:stoptransmit] : failed to send ReleaseKey packet");
+
+    if (!drainLastFrame)
+    {
+        Record::StopRecording();
+        Network::EndSequence();
+    }
+}
+
+void Plugin::SendConfigToServer() noexcept
+{
+    SV::VoiceConfigPacket cfg {};
+    cfg.mode = static_cast<UINT8>(std::clamp(PluginConfig::GetInputMode(), 0, 2));
+    cfg.talkKey = PluginConfig::GetTalkKey();
+    cfg.radioKey = PluginConfig::GetRadioKey();
+    cfg.microVolume = static_cast<UINT8>(std::clamp(PluginConfig::GetMicroVolume(), 0, 100));
+    cfg.playersVolume = static_cast<UINT16>(std::clamp(PluginConfig::GetSoundVolume(), 0, 200));
+    cfg.radioVolume = static_cast<UINT16>(std::clamp(PluginConfig::GetRadioVolume(), 0, 200));
+    cfg.sensitivity = static_cast<UINT8>(std::clamp(PluginConfig::GetSensitivity(), 0, 100));
+    cfg.sound3d = PluginConfig::GetSound3D() ? 1 : 0;
+    cfg.directSound = PluginConfig::GetDirectSound() ? 1 : 0;
+    cfg.deviceIndex = static_cast<INT8>(Record::GetMicroDevice());
+
+    Network::SendControlPacket(SV::ControlPacketType::syncConfig, &cfg, sizeof(cfg));
+}
+
+void Plugin::SendClientStateToServer() noexcept
+{
+    const auto& devNames = Record::GetDeviceNamesList();
+
+    std::string packed;
+    UINT8 count { 0 };
+
+    for (const auto& name : devNames)
+    {
+        if (count >= 16 || packed.size() + name.size() + 2 > 900)
+            break;
+
+        if (!packed.empty())
+            packed.push_back('\n');
+
+        packed.append(name);
+        ++count;
+    }
+
+    const WORD packetSize = static_cast<WORD>(sizeof(SV::SyncDevicesPacket) + packed.size() + 1);
+    std::vector<BYTE> buf(packetSize, 0);
+    auto* pkt = reinterpret_cast<SV::SyncDevicesPacket*>(buf.data());
+    pkt->selectedIndex = static_cast<INT8>(Record::GetMicroDevice());
+    pkt->count = count;
+    if (!packed.empty())
+        std::memcpy(pkt->names, packed.data(), packed.size());
+    pkt->names[packed.size()] = '\0';
+
+    Network::SendControlPacket(SV::ControlPacketType::syncDevices, buf.data(), packetSize);
+    Plugin::SendConfigToServer();
+}
+
 HMODULE Plugin::pModuleHandle { NULL };
 AddressesBasePtr Plugin::pAddresses { nullptr };
 
 bool Plugin::muteStatus { false };
 bool Plugin::recordStatus { false };
 bool Plugin::recordBusy { false };
+bool Plugin::toggleActive { false };
+bool Plugin::voiceUiOpen { false };
+bool Plugin::pendingClientSync { false };
+BYTE Plugin::activeTalkKey { 0x5A };
+DWORD Plugin::vadLastVoiceTick { 0 };
 
 std::map<DWORD, StreamPtr> Plugin::streamTable;
 std::string Plugin::blacklistFilePath;

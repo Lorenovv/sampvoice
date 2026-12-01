@@ -39,6 +39,8 @@ bool PluginConfig::Load(const std::string& configFilePath)
         configFile.read(reinterpret_cast<char*>(&soundVolume),        sizeof(soundVolume))        &&
         configFile.read(reinterpret_cast<char*>(&soundBalancer),      sizeof(soundBalancer))      &&
         configFile.read(reinterpret_cast<char*>(&soundFilter),        sizeof(soundFilter))        &&
+        configFile.read(reinterpret_cast<char*>(&sound3d),            sizeof(sound3d))            &&
+        configFile.read(reinterpret_cast<char*>(&directSound),        sizeof(directSound))        &&
 
         configFile.read(reinterpret_cast<char*>(&speakerIconScale),   sizeof(speakerIconScale))   &&
         configFile.read(reinterpret_cast<char*>(&speakerIconOffsetX), sizeof(speakerIconOffsetX)) &&
@@ -46,6 +48,11 @@ bool PluginConfig::Load(const std::string& configFilePath)
 
         configFile.read(reinterpret_cast<char*>(&microEnable),        sizeof(microEnable))        &&
         configFile.read(reinterpret_cast<char*>(&microVolume),        sizeof(microVolume))        &&
+        configFile.read(reinterpret_cast<char*>(&inputMode),          sizeof(inputMode))          &&
+        configFile.read(reinterpret_cast<char*>(&talkKey),            sizeof(talkKey))            &&
+        configFile.read(reinterpret_cast<char*>(&radioKey),           sizeof(radioKey))           &&
+        configFile.read(reinterpret_cast<char*>(&radioVolume),        sizeof(radioVolume))        &&
+        configFile.read(reinterpret_cast<char*>(&sensitivity),        sizeof(sensitivity))        &&
         std::getline(configFile, deviceName, '\0')                                                &&
 
         configFile.read(reinterpret_cast<char*>(&microIconScale),     sizeof(microIconScale))     &&
@@ -77,6 +84,8 @@ bool PluginConfig::Save(const std::string& configFilePath)
            configFile.write(reinterpret_cast<const char*>(&soundVolume),        sizeof(soundVolume))        &&
            configFile.write(reinterpret_cast<const char*>(&soundBalancer),      sizeof(soundBalancer))      &&
            configFile.write(reinterpret_cast<const char*>(&soundFilter),        sizeof(soundFilter))        &&
+           configFile.write(reinterpret_cast<const char*>(&sound3d),            sizeof(sound3d))            &&
+           configFile.write(reinterpret_cast<const char*>(&directSound),        sizeof(directSound))        &&
 
            configFile.write(reinterpret_cast<const char*>(&speakerIconScale),   sizeof(speakerIconScale))   &&
            configFile.write(reinterpret_cast<const char*>(&speakerIconOffsetX), sizeof(speakerIconOffsetX)) &&
@@ -84,6 +93,11 @@ bool PluginConfig::Save(const std::string& configFilePath)
 
            configFile.write(reinterpret_cast<const char*>(&microEnable),        sizeof(microEnable))        &&
            configFile.write(reinterpret_cast<const char*>(&microVolume),        sizeof(microVolume))        &&
+           configFile.write(reinterpret_cast<const char*>(&inputMode),          sizeof(inputMode))          &&
+           configFile.write(reinterpret_cast<const char*>(&talkKey),            sizeof(talkKey))            &&
+           configFile.write(reinterpret_cast<const char*>(&radioKey),           sizeof(radioKey))           &&
+           configFile.write(reinterpret_cast<const char*>(&radioVolume),        sizeof(radioVolume))        &&
+           configFile.write(reinterpret_cast<const char*>(&sensitivity),        sizeof(sensitivity))        &&
            configFile.write(deviceName.data(),                                  deviceName.size() + 1)      &&
 
            configFile.write(reinterpret_cast<const char*>(&microIconScale),     sizeof(microIconScale))     &&
@@ -106,6 +120,8 @@ void PluginConfig::Reset() noexcept
     PluginConfig::soundVolume = kDefValSoundVolume;
     PluginConfig::soundBalancer = kDefValSoundBalancer;
     PluginConfig::soundFilter = kDefValSoundFilter;
+    PluginConfig::sound3d = kDefValSound3D;
+    PluginConfig::directSound = kDefValDirectSound;
 
     PluginConfig::speakerIconScale = kDefValSpeakerIconScale;
     PluginConfig::speakerIconOffsetX = kDefValSpeakerIconOffsetX;
@@ -113,6 +129,11 @@ void PluginConfig::Reset() noexcept
 
     PluginConfig::microEnable = kDefValMicroEnable;
     PluginConfig::microVolume = kDefValMicroVolume;
+    PluginConfig::inputMode = kDefValInputMode;
+    PluginConfig::talkKey = kDefValTalkKey;
+    PluginConfig::radioKey = kDefValRadioKey;
+    PluginConfig::radioVolume = kDefValRadioVolume;
+    PluginConfig::sensitivity = kDefValSensitivity;
     PluginConfig::deviceName.clear();
 
     PluginConfig::microIconScale = kDefValMicroIconScale;
@@ -187,6 +208,16 @@ bool PluginConfig::GetSoundFilter() noexcept
     return PluginConfig::soundFilter;
 }
 
+bool PluginConfig::GetSound3D() noexcept
+{
+    return PluginConfig::sound3d;
+}
+
+bool PluginConfig::GetDirectSound() noexcept
+{
+    return PluginConfig::directSound;
+}
+
 float PluginConfig::GetSpeakerIconScale() noexcept
 {
     return PluginConfig::speakerIconScale;
@@ -216,6 +247,31 @@ bool PluginConfig::GetMicroEnable() noexcept
 int PluginConfig::GetMicroVolume() noexcept
 {
     return PluginConfig::microVolume;
+}
+
+int PluginConfig::GetInputMode() noexcept
+{
+    return PluginConfig::inputMode;
+}
+
+BYTE PluginConfig::GetTalkKey() noexcept
+{
+    return PluginConfig::talkKey;
+}
+
+BYTE PluginConfig::GetRadioKey() noexcept
+{
+    return PluginConfig::radioKey;
+}
+
+int PluginConfig::GetRadioVolume() noexcept
+{
+    return PluginConfig::radioVolume;
+}
+
+int PluginConfig::GetSensitivity() noexcept
+{
+    return PluginConfig::sensitivity;
 }
 
 const std::string& PluginConfig::GetDeviceName() noexcept
@@ -274,6 +330,16 @@ void PluginConfig::SetSoundFilter(const bool soundFilter) noexcept
     PluginConfig::soundFilter = soundFilter;
 }
 
+void PluginConfig::SetSound3D(const bool sound3d) noexcept
+{
+    PluginConfig::sound3d = sound3d;
+}
+
+void PluginConfig::SetDirectSound(const bool directSound) noexcept
+{
+    PluginConfig::directSound = directSound;
+}
+
 void PluginConfig::SetSpeakerIconScale(const float speakerIconScale) noexcept
 {
     PluginConfig::speakerIconScale = speakerIconScale;
@@ -303,6 +369,31 @@ void PluginConfig::SetMicroEnable(const bool microEnable) noexcept
 void PluginConfig::SetMicroVolume(const int microVolume) noexcept
 {
     PluginConfig::microVolume = microVolume;
+}
+
+void PluginConfig::SetInputMode(const int inputMode) noexcept
+{
+    PluginConfig::inputMode = inputMode;
+}
+
+void PluginConfig::SetTalkKey(const BYTE talkKey) noexcept
+{
+    PluginConfig::talkKey = talkKey;
+}
+
+void PluginConfig::SetRadioKey(const BYTE radioKey) noexcept
+{
+    PluginConfig::radioKey = radioKey;
+}
+
+void PluginConfig::SetRadioVolume(const int radioVolume) noexcept
+{
+    PluginConfig::radioVolume = radioVolume;
+}
+
+void PluginConfig::SetSensitivity(const int sensitivity) noexcept
+{
+    PluginConfig::sensitivity = sensitivity;
 }
 
 void PluginConfig::SetDeviceName(std::string deviceName) noexcept
@@ -352,6 +443,8 @@ bool PluginConfig::soundEnable { kDefValSoundEnable };
 int PluginConfig::soundVolume { kDefValSoundVolume };
 bool PluginConfig::soundBalancer { kDefValSoundBalancer };
 bool PluginConfig::soundFilter { kDefValSoundFilter };
+bool PluginConfig::sound3d { kDefValSound3D };
+bool PluginConfig::directSound { kDefValDirectSound };
 
 float PluginConfig::speakerIconScale { kDefValSpeakerIconScale };
 int PluginConfig::speakerIconOffsetX { kDefValSpeakerIconOffsetX };
@@ -359,6 +452,11 @@ int PluginConfig::speakerIconOffsetY { kDefValSpeakerIconOffsetY };
 
 bool PluginConfig::microEnable { kDefValMicroEnable };
 int PluginConfig::microVolume { kDefValMicroVolume };
+int PluginConfig::inputMode { kDefValInputMode };
+BYTE PluginConfig::talkKey { kDefValTalkKey };
+BYTE PluginConfig::radioKey { kDefValRadioKey };
+int PluginConfig::radioVolume { kDefValRadioVolume };
+int PluginConfig::sensitivity { kDefValSensitivity };
 std::string PluginConfig::deviceName;
 
 float PluginConfig::microIconScale { kDefValMicroIconScale };

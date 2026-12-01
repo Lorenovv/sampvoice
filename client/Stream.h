@@ -48,6 +48,7 @@ public:
     const StreamInfo& GetInfo() const noexcept;
 
     virtual void Tick() noexcept;
+    virtual void SyncSoundSettings() noexcept;
     void Push(const VoicePacket& packet);
     void Reset() noexcept;
     void SetParameter(BYTE parameter, float value);

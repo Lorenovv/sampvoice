@@ -63,6 +63,11 @@ private:
 
     static void DrawRadarHook();
 
+    static void SendClientStateToServer() noexcept;
+    static void SendConfigToServer() noexcept;
+    static void StartTransmit(BYTE keyId) noexcept;
+    static void StopTransmit(bool drainLastFrame = true) noexcept;
+
 private:
 
     static HMODULE pModuleHandle;
@@ -71,6 +76,11 @@ private:
     static bool muteStatus;
     static bool recordStatus;
     static bool recordBusy;
+    static bool toggleActive;
+    static bool voiceUiOpen;
+    static bool pendingClientSync;
+    static BYTE activeTalkKey;
+    static DWORD vadLastVoiceTick;
 
     static std::map<DWORD, StreamPtr> streamTable;
     static std::string blacklistFilePath;

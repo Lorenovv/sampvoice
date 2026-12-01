@@ -38,6 +38,7 @@ public:
 public:
 
     void SetDistance(float distance) noexcept;
+    void SyncSoundSettings() noexcept override;
 
 protected:
 

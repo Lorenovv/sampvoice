@@ -5,6 +5,7 @@
 
 #include "SetController.h"
 #include "SlideController.h"
+#include "Playback.h"
 
 Stream::Stream(const DWORD streamFlags, const StreamType type,
                const D3DCOLOR color, std::string name) noexcept
@@ -168,9 +169,20 @@ void Stream::RemoveStopCallback(const std::size_t callback) noexcept
     this->stopCallbacks[callback] = nullptr;
 }
 
+void Stream::SyncSoundSettings() noexcept
+{
+    const float vol = 4.f * Playback::GetPlayerGainMultiplier();
+
+    for (const auto& channel : this->channels)
+    {
+        BASS_ChannelSetAttribute(channel->GetHandle(), BASS_ATTRIB_VOL, vol);
+    }
+}
+
 void Stream::OnChannelCreate(const Channel& channel)
 {
-    BASS_ChannelSetAttribute(channel.GetHandle(), BASS_ATTRIB_VOL, 4.f);
+    BASS_ChannelSetAttribute(channel.GetHandle(), BASS_ATTRIB_VOL,
+        4.f * Playback::GetPlayerGainMultiplier());
 
     for (const auto& parameter : this->parameters)
     {

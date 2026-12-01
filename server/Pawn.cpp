@@ -27,6 +27,8 @@ void Pawn::Free() noexcept
 
     Pawn::callbacksOnPlayerActivationKeyPress.clear();
     Pawn::callbacksOnPlayerActivationKeyRelease.clear();
+    Pawn::callbacksOnPlayerVoiceDevices.clear();
+    Pawn::callbacksOnPlayerVoiceSync.clear();
 
     Logger::LogToFile("[sv:dbg:pawn:free] : module released");
 
@@ -95,7 +97,11 @@ void Pawn::RegisterScript(AMX* const amx)
         DefineNativeFunction(SvEffectCreateReverb),
         DefineNativeFunction(SvEffectAttachStream),
         DefineNativeFunction(SvEffectDetachStream),
-        DefineNativeFunction(SvEffectDelete)
+        DefineNativeFunction(SvEffectDelete),
+
+        DefineNativeFunction(SvApplyClientSettings),
+        DefineNativeFunction(SvResetClientSettings),
+        DefineNativeFunction(SvSetVoiceUiState)
 
 #undef  DefineNativeFunction
     };
@@ -119,6 +125,18 @@ void Pawn::RegisterScript(AMX* const amx)
         Logger::LogToFile("[sv:dbg:pawn:register] : finded 'OnPlayerActivationKeyRelease' callback function (index:%d)", tmpIndex);
         Pawn::callbacksOnPlayerActivationKeyRelease.emplace_back(amx, tmpIndex);
     }
+
+    if (amx_FindPublic(amx, "OnPlayerVoiceDevices", &tmpIndex) == 0 && tmpIndex >= 0)
+    {
+        Logger::LogToFile("[sv:dbg:pawn:register] : finded 'OnPlayerVoiceDevices' callback function (index:%d)", tmpIndex);
+        Pawn::callbacksOnPlayerVoiceDevices.emplace_back(amx, tmpIndex);
+    }
+
+    if (amx_FindPublic(amx, "OnPlayerVoiceSync", &tmpIndex) == 0 && tmpIndex >= 0)
+    {
+        Logger::LogToFile("[sv:dbg:pawn:register] : finded 'OnPlayerVoiceSync' callback function (index:%d)", tmpIndex);
+        Pawn::callbacksOnPlayerVoiceSync.emplace_back(amx, tmpIndex);
+    }
 }
 
 void Pawn::OnPlayerActivationKeyPressForAll(const uint16_t playerid, const uint8_t keyid) noexcept
@@ -135,6 +153,26 @@ void Pawn::OnPlayerActivationKeyReleaseForAll(const uint16_t playerid, const uin
 
     for (const auto& iCallback : Pawn::callbacksOnPlayerActivationKeyRelease)
         iCallback.Call(keyid, playerid);
+}
+
+void Pawn::OnPlayerVoiceDevicesForAll(const uint16_t playerid, const int selected,
+    const int count, const std::string& devices) noexcept
+{
+    if (Pawn::pInterface == nullptr) return;
+
+    for (const auto& iCallback : Pawn::callbacksOnPlayerVoiceDevices)
+        iCallback.CallVoiceDevices(playerid, selected, count, devices);
+}
+
+void Pawn::OnPlayerVoiceSyncForAll(const uint16_t playerid, const uint8_t mode,
+    const uint8_t kt, const uint8_t kr, const uint8_t mv, const uint16_t pv,
+    const uint16_t rv, const uint8_t sens, const uint8_t s3d, const uint8_t ds,
+    const int8_t devIndex) noexcept
+{
+    if (Pawn::pInterface == nullptr) return;
+
+    for (const auto& iCallback : Pawn::callbacksOnPlayerVoiceSync)
+        iCallback.Call(devIndex, ds, s3d, sens, rv, pv, mv, kr, kt, mode, playerid);
 }
 
 cell AMX_NATIVE_CALL Pawn::n_SvDebug(AMX* const amx, cell* const params)
@@ -1147,9 +1185,50 @@ cell AMX_NATIVE_CALL Pawn::n_SvEffectDelete(AMX* const amx, cell* const params)
     return NULL;
 }
 
+cell AMX_NATIVE_CALL Pawn::n_SvApplyClientSettings(AMX* const amx, cell* const params)
+{
+    if (Pawn::pInterface == nullptr) return false;
+    if (params[0] != 11 * sizeof(cell)) return false;
+
+    const auto playerid = static_cast<uint16_t>(params[1]);
+    const auto mode = static_cast<uint8_t>(params[2]);
+    const auto kt = static_cast<uint8_t>(params[3]);
+    const auto kr = static_cast<uint8_t>(params[4]);
+    const auto mv = static_cast<uint8_t>(params[5]);
+    const auto pv = static_cast<uint16_t>(params[6]);
+    const auto rv = static_cast<uint16_t>(params[7]);
+    const auto sens = static_cast<uint8_t>(params[8]);
+    const auto s3d = static_cast<uint8_t>(params[9]);
+    const auto ds = static_cast<uint8_t>(params[10]);
+    const auto devIndex = static_cast<int8_t>(params[11]);
+
+    return Pawn::pInterface->SvApplyClientSettings(playerid, mode, kt, kr, mv, pv, rv, sens, s3d, ds, devIndex);
+}
+
+cell AMX_NATIVE_CALL Pawn::n_SvResetClientSettings(AMX* const amx, cell* const params)
+{
+    if (Pawn::pInterface == nullptr) return false;
+    if (params[0] != 1 * sizeof(cell)) return false;
+
+    const auto playerid = static_cast<uint16_t>(params[1]);
+    return Pawn::pInterface->SvResetClientSettings(playerid);
+}
+
+cell AMX_NATIVE_CALL Pawn::n_SvSetVoiceUiState(AMX* const amx, cell* const params)
+{
+    if (Pawn::pInterface == nullptr) return false;
+    if (params[0] != 2 * sizeof(cell)) return false;
+
+    const auto playerid = static_cast<uint16_t>(params[1]);
+    const auto open = static_cast<bool>(params[2]);
+    return Pawn::pInterface->SvSetVoiceUiState(playerid, open);
+}
+
 bool Pawn::debugStatus { false };
 
 PawnInterfacePtr Pawn::pInterface { nullptr };
 
 std::vector<Pawn::AmxCallback> Pawn::callbacksOnPlayerActivationKeyPress;
 std::vector<Pawn::AmxCallback> Pawn::callbacksOnPlayerActivationKeyRelease;
+std::vector<Pawn::AmxCallback> Pawn::callbacksOnPlayerVoiceDevices;
+std::vector<Pawn::AmxCallback> Pawn::callbacksOnPlayerVoiceSync;
