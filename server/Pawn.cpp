@@ -28,6 +28,7 @@ void Pawn::Free() noexcept
     Pawn::callbacksOnPlayerActivationKeyPress.clear();
     Pawn::callbacksOnPlayerActivationKeyRelease.clear();
     Pawn::callbacksOnPlayerVoiceDevices.clear();
+    Pawn::callbacksOnPlayerVoiceDevice.clear();
     Pawn::callbacksOnPlayerVoiceSync.clear();
 
     Logger::LogToFile("[sv:dbg:pawn:free] : module released");
@@ -132,6 +133,12 @@ void Pawn::RegisterScript(AMX* const amx)
         Pawn::callbacksOnPlayerVoiceDevices.emplace_back(amx, tmpIndex);
     }
 
+    if (amx_FindPublic(amx, "OnPlayerVoiceDevice", &tmpIndex) == 0 && tmpIndex >= 0)
+    {
+        Logger::LogToFile("[sv:dbg:pawn:register] : finded 'OnPlayerVoiceDevice' callback function (index:%d)", tmpIndex);
+        Pawn::callbacksOnPlayerVoiceDevice.emplace_back(amx, tmpIndex);
+    }
+
     if (amx_FindPublic(amx, "OnPlayerVoiceSync", &tmpIndex) == 0 && tmpIndex >= 0)
     {
         Logger::LogToFile("[sv:dbg:pawn:register] : finded 'OnPlayerVoiceSync' callback function (index:%d)", tmpIndex);
@@ -162,6 +169,15 @@ void Pawn::OnPlayerVoiceDevicesForAll(const uint16_t playerid, const int selecte
 
     for (const auto& iCallback : Pawn::callbacksOnPlayerVoiceDevices)
         iCallback.CallVoiceDevices(playerid, selected, count, devices);
+}
+
+void Pawn::OnPlayerVoiceDeviceForAll(const uint16_t playerid, const int index,
+    const int total, const int selected, const std::string& name) noexcept
+{
+    if (Pawn::pInterface == nullptr) return;
+
+    for (const auto& iCallback : Pawn::callbacksOnPlayerVoiceDevice)
+        iCallback.CallVoiceDevice(playerid, index, total, selected, name);
 }
 
 void Pawn::OnPlayerVoiceSyncForAll(const uint16_t playerid, const uint8_t mode,
@@ -1231,4 +1247,5 @@ PawnInterfacePtr Pawn::pInterface { nullptr };
 std::vector<Pawn::AmxCallback> Pawn::callbacksOnPlayerActivationKeyPress;
 std::vector<Pawn::AmxCallback> Pawn::callbacksOnPlayerActivationKeyRelease;
 std::vector<Pawn::AmxCallback> Pawn::callbacksOnPlayerVoiceDevices;
+std::vector<Pawn::AmxCallback> Pawn::callbacksOnPlayerVoiceDevice;
 std::vector<Pawn::AmxCallback> Pawn::callbacksOnPlayerVoiceSync;

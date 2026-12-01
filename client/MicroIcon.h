@@ -25,7 +25,7 @@ class MicroIcon {
 
 private:
 
-    static constexpr float kBaseIconSize = 40.f;
+    static constexpr float kBaseIconSize = 74.f;
     static constexpr float kBaseIconPadding = 15.f;
     static constexpr int kAlphaLevelIncrementDeviation = 12;
     static constexpr int kAlphaLevelDecrementDeviation = -12;

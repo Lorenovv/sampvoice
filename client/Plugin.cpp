@@ -936,7 +936,7 @@ bool Plugin::recordBusy { false };
 bool Plugin::toggleActive { false };
 bool Plugin::voiceUiOpen { false };
 bool Plugin::pendingClientSync { false };
-BYTE Plugin::activeTalkKey { 0x5A };
+BYTE Plugin::activeTalkKey { 0x58 };
 DWORD Plugin::vadLastVoiceTick { 0 };
 
 std::map<DWORD, StreamPtr> Plugin::streamTable;

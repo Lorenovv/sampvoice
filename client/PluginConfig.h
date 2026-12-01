@@ -29,7 +29,7 @@ public:
         upon receipt of the value, are converted to the screen resolution by the CRender module
     */
 
-    static constexpr int      kConfigVersion            = 3;
+    static constexpr int      kConfigVersion            = 4;
     static constexpr bool     kDefValSoundEnable        = true;
     static constexpr int      kDefValSoundVolume        = 100;
     static constexpr bool     kDefValSoundBalancer      = false;
@@ -42,8 +42,8 @@ public:
     static constexpr bool     kDefValMicroEnable        = true;
     static constexpr int      kDefValMicroVolume        = 100;
     static constexpr int      kDefValInputMode          = 1;
-    static constexpr BYTE     kDefValTalkKey            = 0x5A;
-    static constexpr BYTE     kDefValRadioKey           = 0x58;
+    static constexpr BYTE     kDefValTalkKey            = 0x58;
+    static constexpr BYTE     kDefValRadioKey           = 0x5A;
     static constexpr int      kDefValRadioVolume        = 100;
     static constexpr int      kDefValSensitivity        = 0;
     static constexpr float    kDefValMicroIconScale     = 1.f;

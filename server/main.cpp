@@ -752,11 +752,30 @@ namespace SV
                     const std::size_t maxLen = controlPacketRef->length - sizeof(*stData);
                     const std::size_t actualLen = strnlen(stData->names, maxLen);
                     const std::string devices(stData->names, actualLen);
+                    const int selectedIdx = static_cast<int>(stData->selectedIndex);
+                    const int devCount = static_cast<int>(stData->count);
 
-                    Pawn::OnPlayerVoiceDevicesForAll(senderId,
-                        static_cast<int>(stData->selectedIndex),
-                        static_cast<int>(stData->count),
-                        devices);
+                    Logger::LogToFile("[sv:dbg:voice:devices] : player(%hu) selected(%d) count(%d) len(%zu)",
+                        senderId, selectedIdx, devCount, actualLen);
+
+                    Pawn::OnPlayerVoiceDevicesForAll(senderId, selectedIdx, devCount, devices);
+
+                    std::size_t startPos = 0;
+                    for (int devIdx = 0; devIdx < devCount && startPos <= devices.size(); ++devIdx)
+                    {
+                        const std::size_t nlPos = devices.find('\n', startPos);
+                        const std::string devName = (nlPos == std::string::npos)
+                            ? devices.substr(startPos)
+                            : devices.substr(startPos, nlPos - startPos);
+
+                        Logger::LogToFile("[sv:dbg:voice:device] : player(%hu) idx(%d) name(%s)",
+                            senderId, devIdx, devName.c_str());
+
+                        Pawn::OnPlayerVoiceDeviceForAll(senderId, devIdx, devCount, selectedIdx, devName);
+
+                        if (nlPos == std::string::npos) break;
+                        startPos = nlPos + 1;
+                    }
                 } break;
                 case SV::ControlPacketType::syncConfig:
                 {
