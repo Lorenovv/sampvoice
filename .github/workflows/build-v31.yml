@@ -34,7 +34,7 @@ jobs:
         with:
           name: sampvoice-v31-client-r1
           path: |
-            bin/sampvoice.asi
+            client/bin/sampvoice.asi
             setup/files/*.dll
           if-no-files-found: error
 
