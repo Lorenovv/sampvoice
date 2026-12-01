@@ -942,6 +942,7 @@
       <WarningLevel>TurnOffAllWarnings</WarningLevel>
       <BufferSecurityCheck>false</BufferSecurityCheck>
       <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+      <ObjectFileName>$(IntDir)%(RelativeDir)</ObjectFileName>
     </ClCompile>
     <Link>
       <AdditionalLibraryDirectories>libraries;$(D3DX_LIBRARY_PATH)</AdditionalLibraryDirectories>

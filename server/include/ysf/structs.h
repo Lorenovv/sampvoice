@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdio>
 #include <map>
 #include <pawn/amx/amx.h>
 #include <raknet/networktypes.h>
