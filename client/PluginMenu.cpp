@@ -141,8 +141,11 @@ bool PluginMenu::Init(IDirect3DDevice9* const pDevice, const AddressesBase& cons
             return false;
         }
 
+        ImFontConfig fontCfg;
+        fontCfg.FontDataOwnedByAtlas = false;
+
         PluginMenu::pTitleFont = ImGui::GetIO().Fonts->AddFontFromMemoryTTF(rFont.GetDataPtr(),
-            rFont.GetDataSize(), varTitleFontSize, NULL, ImGui::GetIO().Fonts->GetGlyphRangesCyrillic());
+            rFont.GetDataSize(), varTitleFontSize, &fontCfg, ImGui::GetIO().Fonts->GetGlyphRangesCyrillic());
 
         if (PluginMenu::pTitleFont == nullptr)
         {
@@ -151,7 +154,7 @@ bool PluginMenu::Init(IDirect3DDevice9* const pDevice, const AddressesBase& cons
         }
     }
 
-    Memory::ScopeExit titleFontResetScope { [] { delete PluginMenu::pTitleFont; } };
+    Memory::ScopeExit titleFontResetScope { [] { PluginMenu::pTitleFont = nullptr; } };
 
     {
         float varTabFontSize { 0.f };
@@ -162,8 +165,11 @@ bool PluginMenu::Init(IDirect3DDevice9* const pDevice, const AddressesBase& cons
             return false;
         }
 
+        ImFontConfig fontCfg;
+        fontCfg.FontDataOwnedByAtlas = false;
+
         PluginMenu::pTabFont = ImGui::GetIO().Fonts->AddFontFromMemoryTTF(rFont.GetDataPtr(),
-            rFont.GetDataSize(), varTabFontSize, NULL, ImGui::GetIO().Fonts->GetGlyphRangesCyrillic());
+            rFont.GetDataSize(), varTabFontSize, &fontCfg, ImGui::GetIO().Fonts->GetGlyphRangesCyrillic());
 
         if (PluginMenu::pTabFont == nullptr)
         {
@@ -172,7 +178,7 @@ bool PluginMenu::Init(IDirect3DDevice9* const pDevice, const AddressesBase& cons
         }
     }
 
-    Memory::ScopeExit tabFontResetScope { [] { delete PluginMenu::pTabFont; } };
+    Memory::ScopeExit tabFontResetScope { [] { PluginMenu::pTabFont = nullptr; } };
 
     {
         float varDescFontSize { 0.f };
@@ -183,8 +189,11 @@ bool PluginMenu::Init(IDirect3DDevice9* const pDevice, const AddressesBase& cons
             return false;
         }
 
+        ImFontConfig fontCfg;
+        fontCfg.FontDataOwnedByAtlas = false;
+
         PluginMenu::pDescFont = ImGui::GetIO().Fonts->AddFontFromMemoryTTF(rFont.GetDataPtr(),
-            rFont.GetDataSize(), varDescFontSize, NULL, ImGui::GetIO().Fonts->GetGlyphRangesCyrillic());
+            rFont.GetDataSize(), varDescFontSize, &fontCfg, ImGui::GetIO().Fonts->GetGlyphRangesCyrillic());
 
         if (PluginMenu::pDescFont == nullptr)
         {
@@ -193,7 +202,7 @@ bool PluginMenu::Init(IDirect3DDevice9* const pDevice, const AddressesBase& cons
         }
     }
 
-    Memory::ScopeExit descFontResetScope { [] { delete PluginMenu::pDescFont; } };
+    Memory::ScopeExit descFontResetScope { [] { PluginMenu::pDescFont = nullptr; } };
 
     {
         float varFontSize { 0.f };
@@ -204,8 +213,11 @@ bool PluginMenu::Init(IDirect3DDevice9* const pDevice, const AddressesBase& cons
             return false;
         }
 
+        ImFontConfig fontCfg;
+        fontCfg.FontDataOwnedByAtlas = false;
+
         PluginMenu::pDefFont = ImGui::GetIO().Fonts->AddFontFromMemoryTTF(rFont.GetDataPtr(),
-            rFont.GetDataSize(), varFontSize, NULL, ImGui::GetIO().Fonts->GetGlyphRangesCyrillic());
+            rFont.GetDataSize(), varFontSize, &fontCfg, ImGui::GetIO().Fonts->GetGlyphRangesCyrillic());
 
         if (PluginMenu::pDefFont == nullptr)
         {
@@ -240,10 +252,10 @@ void PluginMenu::Free() noexcept
     PluginMenu::tLogo.reset();
     PluginMenu::blurEffect.reset();
 
-    delete PluginMenu::pTitleFont;
-    delete PluginMenu::pTabFont;
-    delete PluginMenu::pDescFont;
-    delete PluginMenu::pDefFont;
+    PluginMenu::pTitleFont = nullptr;
+    PluginMenu::pTabFont = nullptr;
+    PluginMenu::pDescFont = nullptr;
+    PluginMenu::pDefFont = nullptr;
 
     PluginMenu::openChatFuncPatch.reset();
     PluginMenu::openScoreboardFuncPatch.reset();

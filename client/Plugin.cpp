@@ -121,12 +121,14 @@ bool Plugin::OnSampLoad(const HMODULE hModule) noexcept
 
 void Plugin::OnInitGame() noexcept
 {
+    Logger::LogToFile("[sv:dbg:plugin] : OnInitGame enter");
     Plugin::drawRadarHook = MakeCallHook(0x58FC53, Plugin::DrawRadarHook);
 
     GameUtil::DisableAntiCheat(*Plugin::pAddresses);
 
     SpeakerList::Show();
     MicroIcon::Show();
+    Logger::LogToFile("[sv:dbg:plugin] : OnInitGame done");
 }
 
 void Plugin::OnExitGame() noexcept
@@ -577,21 +579,27 @@ void Plugin::OnDeviceInit(IDirect3D9* const pDirect,
     assert(pDirect);
     assert(pDevice);
 
+    Logger::LogToFile("[sv:dbg:plugin] : OnDeviceInit enter");
+
     MicroIcon::Init(pDevice,
         Resource(Plugin::pModuleHandle, PassiveMicroIconResource),
         Resource(Plugin::pModuleHandle, ActiveMicroIconResource),
         Resource(Plugin::pModuleHandle, MutedMicroIconResource));
+    Logger::LogToFile("[sv:dbg:plugin] : MicroIcon::Init done");
 
     ImGuiUtil::Init(pDevice);
+    Logger::LogToFile("[sv:dbg:plugin] : ImGuiUtil::Init done");
 
     SpeakerList::Init(pDevice, *Plugin::pAddresses,
         Resource(Plugin::pModuleHandle, SpeakerIconResource),
         Resource(Plugin::pModuleHandle, FontResource));
+    Logger::LogToFile("[sv:dbg:plugin] : SpeakerList::Init done");
 
     PluginMenu::Init(pDevice, *Plugin::pAddresses,
         Resource(Plugin::pModuleHandle, BlurShaderResource),
         Resource(Plugin::pModuleHandle, LogoIconResource),
         Resource(Plugin::pModuleHandle, FontResource));
+    Logger::LogToFile("[sv:dbg:plugin] : PluginMenu::Init done");
 
     Plugin::origWndHandle = dParameters.hDeviceWindow;
     Plugin::origWndProc = GetWindowLong(Plugin::origWndHandle, GWL_WNDPROC);
@@ -599,10 +607,12 @@ void Plugin::OnDeviceInit(IDirect3D9* const pDirect,
         reinterpret_cast<LONG>(&Plugin::WindowProc));
 
     Plugin::gameStatus = GameUtil::IsGameActive();
+    Logger::LogToFile("[sv:dbg:plugin] : OnDeviceInit done");
 }
 
 void Plugin::OnBeforeReset()
 {
+    Logger::LogToFile("[sv:dbg:plugin] : OnBeforeReset");
     PluginMenu::Free();
     SpeakerList::Free();
     ImGuiUtil::Free();

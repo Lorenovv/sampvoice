@@ -53,8 +53,11 @@ bool SpeakerList::Init(IDirect3DDevice9* const pDevice, const AddressesBase& add
             return false;
         }
 
+        ImFontConfig fontCfg;
+        fontCfg.FontDataOwnedByAtlas = false;
+
         SpeakerList::pSpeakerFont = ImGui::GetIO().Fonts->AddFontFromMemoryTTF(rSpeakerFont.GetDataPtr(),
-            rSpeakerFont.GetDataSize(), varFontSize, nullptr, ImGui::GetIO().Fonts->GetGlyphRangesCyrillic());
+            rSpeakerFont.GetDataSize(), varFontSize, &fontCfg, ImGui::GetIO().Fonts->GetGlyphRangesCyrillic());
 
         if (SpeakerList::pSpeakerFont == nullptr)
         {
@@ -83,7 +86,7 @@ void SpeakerList::Free() noexcept
         return;
 
     SpeakerList::tSpeakerIcon.reset();
-    delete SpeakerList::pSpeakerFont;
+    SpeakerList::pSpeakerFont = nullptr;
 
     SpeakerList::initStatus = false;
 }
