@@ -116,9 +116,12 @@ bool RakNet::Init(const void* const serverBaseAddr) noexcept
 
     try
     {
-        RakNet::hookGetRakServerInterface = MakeJumpHook(static_cast<uint8_t*>(functionPointer) - 7,
+        auto getRakServerPtr = static_cast<uint8_t*>(functionPointer) - 7;
+        RakNet::hookGetRakServerInterface = MakeJumpHook(getRakServerPtr,
                                                          RakNet::GetRakServerInterfaceHook);
+        Logger::Log("[dbg:raknet:init] : installed hook to 'GetRakServerInterface' (ptr:%p)", getRakServerPtr);
         RakNet::hookDisconnect = MakeJumpHook(OnPlayerDisconnectAddr, RakNet::DisconnectHook);
+        Logger::Log("[dbg:raknet:init] : installed hook to 'OnPlayerDisconnect' (ptr:%p)", reinterpret_cast<void*>(OnPlayerDisconnectAddr));
     }
     catch (const std::exception& exception)
     {

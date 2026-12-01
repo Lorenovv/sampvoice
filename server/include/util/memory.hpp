@@ -13,6 +13,7 @@
 #include <type_traits>
 #include <iostream>
 #include <cassert>
+#include <cstdint>
 #include <cstring>
 #include <fstream>
 #include <vector>
@@ -163,12 +164,12 @@ namespace Memory
             this->enabled = VirtualProtect(this->memAddr, this->memSize, PAGE_EXECUTE_READWRITE, &this->origProtect);
 #else
             const long pageSize = sysconf(_SC_PAGESIZE);
-            if (pageSize == -1) return;
+            if (pageSize <= 0) return;
 
-            const long alignMemAddr = (long)(this->memAddr) & ~(pageSize - 1);
-            const long pageCount = ((long)(this->memAddr) + (long)(this->memSize) - alignMemAddr) / pageSize + 1;
+            const auto alignMemAddr = reinterpret_cast<std::uintptr_t>(this->memAddr) & ~(static_cast<std::uintptr_t>(pageSize) - 1);
+            const auto alignEndAddr = (reinterpret_cast<std::uintptr_t>(this->memAddr) + this->memSize + static_cast<std::uintptr_t>(pageSize) - 1) & ~(static_cast<std::uintptr_t>(pageSize) - 1);
 
-            this->enabled = !mprotect((void*)(alignMemAddr), pageCount * pageSize, PROT_READ | PROT_EXEC | PROT_WRITE);
+            this->enabled = !mprotect(reinterpret_cast<void*>(alignMemAddr), alignEndAddr - alignMemAddr, PROT_READ | PROT_EXEC | PROT_WRITE);
 #endif
         }
 
@@ -181,13 +182,8 @@ namespace Memory
 
             this->enabled = !VirtualProtect(this->memAddr, this->memSize, this->origProtect, &oldProtect);
 #else
-            const long pageSize = sysconf(_SC_PAGESIZE);
-            if (pageSize == -1) return;
-
-            const long alignMemAddr = (long)(this->memAddr) & ~(pageSize - 1);
-            const long pageCount = ((long)(this->memAddr) + (long)(this->memSize) - alignMemAddr) / pageSize + 1;
-
-            this->enabled = mprotect((void*)(alignMemAddr), pageCount * pageSize, PROT_READ | PROT_EXEC);
+            // Keep PROT_WRITE intact on Linux so chained hooks (e.g. Pawn.RakNet) and vtables don't SIGSEGV
+            this->enabled = false;
 #endif
         }
 
