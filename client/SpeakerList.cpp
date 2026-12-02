@@ -10,6 +10,7 @@
 #include "SpeakerList.h"
 
 #include <cassert>
+#include <cmath>
 #include <cstdio>
 #include <algorithm>
 
@@ -158,14 +159,18 @@ static void DrawPedBellyIcon(SAMP::CPlayerPool* const pPlayerPool, const WORD pl
 static void DrawShadowBoldText(ImDrawList* const drawList, ImFont* const font, const float fontSize,
     const ImVec2& pos, const DWORD rgbColor, const DWORD alphaByte, const char* const text) noexcept
 {
-    const DWORD shadowAlpha = static_cast<DWORD>(static_cast<float>(alphaByte) * 0.85f);
-    const ImU32 shadowCol = shadowAlpha << 24;
+    const DWORD outlineAlpha = static_cast<DWORD>(static_cast<float>(alphaByte) * 0.80f);
+    const ImU32 outlineCol = outlineAlpha << 24;
+    const ImU32 shadowCol = alphaByte << 24;
     const ImU32 textCol = (rgbColor & 0x00ffffff) | (alphaByte << 24);
 
-    drawList->AddText(font, fontSize, { pos.x + 1.5f, pos.y + 1.5f }, shadowCol, text);
+    drawList->AddText(font, fontSize, { pos.x - 1.0f, pos.y }, outlineCol, text);
+    drawList->AddText(font, fontSize, { pos.x + 1.0f, pos.y }, outlineCol, text);
+    drawList->AddText(font, fontSize, { pos.x, pos.y - 1.0f }, outlineCol, text);
+    drawList->AddText(font, fontSize, { pos.x, pos.y + 1.0f }, outlineCol, text);
     drawList->AddText(font, fontSize, { pos.x + 1.0f, pos.y + 1.0f }, shadowCol, text);
+    drawList->AddText(font, fontSize, { pos.x + 2.0f, pos.y + 2.0f }, shadowCol, text);
     drawList->AddText(font, fontSize, pos, textCol, text);
-    drawList->AddText(font, fontSize, { pos.x + 0.7f, pos.y }, textCol, text);
 }
 
 void SpeakerList::Render()
@@ -196,7 +201,7 @@ void SpeakerList::Render()
     const float vHeight = 2.f * vWindowPadding.y + (kBaseLinesCount * vLineStep);
 
     const float vPosX = vLeftIndent;
-    const float vPosY = vScrHeight * 0.54f;
+    const float vPosY = vScrHeight * 0.42f;
 
     ImGui::SetNextWindowPos({ vPosX, vPosY });
     ImGui::SetNextWindowSize({ vWidth, vHeight });
@@ -250,13 +255,38 @@ void SpeakerList::Render()
                 DrawPedBellyIcon(pPlayerPool, playerId, SpeakerList::tMutedIcon, kBaseIconSize);
             }
 
-            if (isSpeaking && curTextLine < kBaseLinesCount)
+            if ((isSpeaking || isMutedTalking) && curTextLine < kBaseLinesCount)
             {
                 const DWORD alphaByte = static_cast<DWORD>((1.f - static_cast<float>(curTextLine) /
                     static_cast<float>(kBaseLinesCount)) * 255.f);
 
                 const float lineX = vPosX + vWindowPadding.x;
                 const float lineY = vPosY + vWindowPadding.y + static_cast<float>(curTextLine) * vLineStep;
+
+                const float lineHeight = ImGui::GetTextLineHeight();
+                const float iconSz = std::round(lineHeight * 0.92f);
+                const float iconY = lineY + (lineHeight - iconSz) * 0.5f;
+
+                if (SpeakerList::tSpeakerIcon != nullptr && SpeakerList::tSpeakerIcon->GetTexture() != nullptr)
+                {
+                    const ImU32 iconShadowCol = IM_COL32(0, 0, 0, static_cast<DWORD>(static_cast<float>(alphaByte) * 0.85f));
+                    const ImU32 iconCol = IM_COL32(255, 255, 255, alphaByte);
+                    drawList->AddImage(SpeakerList::tSpeakerIcon->GetTexture(),
+                        { lineX + 1.0f, iconY + 1.0f }, { lineX + iconSz + 1.0f, iconY + iconSz + 1.0f },
+                        { 0.f, 0.f }, { 1.f, 1.f }, iconShadowCol);
+                    drawList->AddImage(SpeakerList::tSpeakerIcon->GetTexture(),
+                        { lineX, iconY }, { lineX + iconSz, iconY + iconSz },
+                        { 0.f, 0.f }, { 1.f, 1.f }, iconCol);
+
+                    if (isMutedTalking && SpeakerList::tMutedIcon != nullptr && SpeakerList::tMutedIcon->GetTexture() != nullptr)
+                    {
+                        drawList->AddImage(SpeakerList::tMutedIcon->GetTexture(),
+                            { lineX, iconY }, { lineX + iconSz, iconY + iconSz },
+                            { 0.f, 0.f }, { 1.f, 1.f }, iconCol);
+                    }
+                }
+
+                const float textX = lineX + iconSz + 6.f;
 
                 char nickBuf[64];
                 if (_strnicmp(playerName, "Game_master", 11) == 0)
@@ -265,12 +295,12 @@ void SpeakerList::Render()
                 }
                 else
                 {
-                    std::snprintf(nickBuf, sizeof(nickBuf), "%s (%hu)", playerName, playerId);
+                    std::snprintf(nickBuf, sizeof(nickBuf), "%s [%hu]", playerName, playerId);
                 }
                 DrawShadowBoldText(drawList, SpeakerList::pSpeakerFont, fontSize,
-                    { lineX, lineY }, 0x00ffffff, alphaByte, nickBuf);
+                    { textX, lineY }, 0x00ffffff, alphaByte, nickBuf);
 
-                float cursorX = lineX + SpeakerList::pSpeakerFont->CalcTextSizeA(fontSize, FLT_MAX, 0.f, nickBuf).x + 8.f;
+                float cursorX = textX + SpeakerList::pSpeakerFont->CalcTextSizeA(fontSize, FLT_MAX, 0.f, nickBuf).x + 8.f;
 
                 for (const auto& streamInfo : SpeakerList::playerStreams[playerId])
                 {
