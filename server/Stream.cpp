@@ -13,6 +13,7 @@
 #include <cassert>
 
 #include <ysf/globals.h>
+#include <util/logger.h>
 
 #include "Network.h"
 #include "PlayerStore.h"
