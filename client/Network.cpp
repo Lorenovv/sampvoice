@@ -327,6 +327,9 @@ void Network::VoiceThread() noexcept
     keepAlivePacket.stream = NULL;
     keepAlivePacket.CalcHash();
 
+    bool loggedFirstUdpRx = false;
+    bool loggedFirstVoiceRx = false;
+
     while (true)
     {
         const auto curStatus = Network::connectionStatus;
@@ -360,15 +363,39 @@ void Network::VoiceThread() noexcept
             Network::inputVoicePacket.GetSize(), NULL);
 
         if (received == SOCKET_ERROR)
+        {
+            const int wsaErr = WSAGetLastError();
+            if (wsaErr == WSAECONNRESET)
+            {
+                SleepForMilliseconds(10);
+                continue;
+            }
+            Logger::LogToFile("[sv:err:network:voicethread] : recv failed (wsaErr:%d)", wsaErr);
             break;
+        }
 
         if (received < static_cast<decltype(received)>(sizeof(VoicePacket)))
             continue;
 
         if (!Network::inputVoicePacket->CheckHeader()) continue;
         if (received != Network::inputVoicePacket->GetFullSize()) continue;
+
+        if (!loggedFirstUdpRx)
+        {
+            loggedFirstUdpRx = true;
+            Logger::LogToFile("[sv:dbg:network:voicethread] : first server udp rx (packet:%u;len:%u;sender:%hu)",
+                Network::inputVoicePacket->packet, Network::inputVoicePacket->length, Network::inputVoicePacket->sender);
+        }
+
         if (Network::inputVoicePacket->packet == SV::VoicePacketType::keepAlive) continue;
         if (!GameUtil::IsGameActive()) continue;
+
+        if (!loggedFirstVoiceRx)
+        {
+            loggedFirstVoiceRx = true;
+            Logger::LogToFile("[sv:dbg:network:voicethread] : first voice udp rx (sender:%hu;stream:%p;len:%u)",
+                Network::inputVoicePacket->sender, reinterpret_cast<void*>(Network::inputVoicePacket->stream), Network::inputVoicePacket->length);
+        }
 
         Network::voiceQueue.try_emplace(MakeVoicePacketContainer(Network::inputVoicePacket));
     }

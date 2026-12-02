@@ -9,6 +9,7 @@
 
 #include "Stream.h"
 
+#include <atomic>
 #include <cassert>
 
 #include <ysf/globals.h>
@@ -52,7 +53,15 @@ void Stream::SendVoicePacket(VoicePacket& voicePacket) const
         for (uint16_t iPlayerId { 0 }; iPlayerId <= playerPoolSize; ++iPlayerId)
         {
             if (this->HasListener(iPlayerId) && PlayerStore::IsPlayerConnected(iPlayerId) && iPlayerId != voicePacket.sender)
-                Network::SendVoicePacket(iPlayerId, voicePacket);
+            {
+                static std::atomic_bool loggedFirstTx { false };
+                const bool sent = Network::SendVoicePacket(iPlayerId, voicePacket);
+                if (!loggedFirstTx.exchange(true, std::memory_order_relaxed))
+                {
+                    Logger::Log("[sv:dbg:stream:voice_tx] : first voice send sender(%hu)->listener(%hu) stream(%p) len(%u) sent(%hhu)",
+                        voicePacket.sender, iPlayerId, this, voicePacket.length, sent ? 1 : 0);
+                }
+            }
         }
     }
 }

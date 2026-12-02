@@ -326,7 +326,16 @@ void Plugin::MainLoop()
             if (const auto frameSize = Record::EncodeFrame(frameBuffer, sizeof(frameBuffer)))
             {
                 if (!Network::SendVoicePacket(frameBuffer, frameSize))
-                    Logger::LogToFile("[sv:err:plugin] : failed to send voice packet");
+                    Logger::LogToFile("[sv:err:plugin] : failed to send voice packet (wsaErr:%d)", WSAGetLastError());
+                else
+                {
+                    static bool loggedFirstVoiceTx = false;
+                    if (!loggedFirstVoiceTx)
+                    {
+                        loggedFirstVoiceTx = true;
+                        Logger::LogToFile("[sv:dbg:plugin:tx] : first voice packet sent (bytes:%u)", frameSize);
+                    }
+                }
             }
 
             if (!Plugin::recordStatus)

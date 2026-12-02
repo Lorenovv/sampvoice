@@ -9,7 +9,12 @@
 
 #include "Network.h"
 
+#include <atomic>
+#include <cctype>
+#include <cstdlib>
+#include <fstream>
 #include <random>
+#include <string>
 
 #ifndef _WIN32
 #include <unistd.h>
@@ -151,21 +156,70 @@ bool Network::Bind() noexcept
     }
 
     {
+        std::string bindIpStr;
+        uint16_t cfgSvPort = 0;
+        if (std::ifstream cfgFile("server.cfg"); cfgFile.is_open())
+        {
+            std::string line;
+            while (std::getline(cfgFile, line))
+            {
+                const auto first = line.find_first_not_of(" \t\r\n");
+                if (first == std::string::npos) continue;
+                const auto sep = line.find_first_of(" \t", first);
+                if (sep == std::string::npos) continue;
+                const std::string key = line.substr(first, sep - first);
+                const auto valStart = line.find_first_not_of(" \t", sep);
+                if (valStart == std::string::npos) continue;
+                auto valEnd = line.find_last_not_of(" \t\r\n");
+                std::string val = line.substr(valStart, valEnd - valStart + 1);
+                if (val.size() >= 2 && val.front() == '"' && val.back() == '"')
+                    val = val.substr(1, val.size() - 2);
+                if (key == "bind") bindIpStr = val;
+                else if (key == "sv_port") cfgSvPort = static_cast<uint16_t>(std::atoi(val.c_str()));
+            }
+        }
+
         sockaddr_in bindAddr {};
 
         bindAddr.sin_family = AF_INET;
         bindAddr.sin_addr.s_addr = INADDR_ANY;
-        bindAddr.sin_port = NULL;
+        if (!bindIpStr.empty() && bindIpStr != "0.0.0.0")
+        {
+            const unsigned long parsedIp = inet_addr(bindIpStr.c_str());
+            if (parsedIp != INADDR_NONE) bindAddr.sin_addr.s_addr = parsedIp;
+            else Logger::Log("[sv:err:network:bind] : invalid bind ip '%s', falling back to 0.0.0.0", bindIpStr.c_str());
+        }
+        bindAddr.sin_port = htons(cfgSvPort);
 
         if (bind(Network::socketHandle, (sockaddr*)(&bindAddr), sizeof(bindAddr)) == SOCKET_ERROR)
         {
-            Logger::Log("[sv:err:network:bind] : bind error (code:%d)", GetNetError());
-            closesocket(Network::socketHandle);
+            const int err = GetNetError();
+            if (cfgSvPort != 0)
+            {
+                Logger::Log("[sv:wrn:network:bind] : failed to bind port %hu (code:%d), falling back to ephemeral port", cfgSvPort, err);
+                bindAddr.sin_port = 0;
+                if (bind(Network::socketHandle, (sockaddr*)(&bindAddr), sizeof(bindAddr)) == SOCKET_ERROR)
+                {
+                    Logger::Log("[sv:err:network:bind] : bind error (code:%d)", GetNetError());
+                    closesocket(Network::socketHandle);
 #ifdef _WIN32
-            WSACleanup();
+                    WSACleanup();
 #endif
-            return false;
+                    return false;
+                }
+            }
+            else
+            {
+                Logger::Log("[sv:err:network:bind] : bind error (code:%d)", err);
+                closesocket(Network::socketHandle);
+#ifdef _WIN32
+                WSACleanup();
+#endif
+                return false;
+            }
         }
+
+        Logger::Log("[sv:dbg:network:bind] : bind address '%s'", inet_ntoa(bindAddr.sin_addr));
     }
 
     {
@@ -338,6 +392,15 @@ VoicePacketContainerPtr Network::ReceiveVoicePacket()
 
     if (voicePacketPtr->packet == SV::VoicePacketType::keepAlive)
         return nullptr;
+
+    {
+        static std::atomic_bool loggedFirstVoiceRx { false };
+        if (!loggedFirstVoiceRx.exchange(true, std::memory_order_relaxed))
+        {
+            Logger::Log("[sv:dbg:network:voice_rx] : first voice udp packet from player(%hu) len(%u) packid(%u)",
+                playerId, voicePacketPtr->length, voicePacketPtr->packid);
+        }
+    }
 
     auto voicePacket = MakeVoicePacketContainer(voicePacketPtr, voicePacketSize);
     if (voicePacket == nullptr) return nullptr;
