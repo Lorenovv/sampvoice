@@ -54,6 +54,8 @@ namespace SV
     std::set<DynamicStream*> dlstreamList;
     std::vector<WorkerPtr> workers;
 
+    static void BroadcastMutedTalkState(uint16_t targetPlayerId, bool active) noexcept;
+
     class PawnHandler : public PawnInterface {
     public:
 
@@ -229,6 +231,7 @@ namespace SV
             PackAlloca(controlPacket, SV::ControlPacketType::muteDisable, NULL);
 
             Network::SendControlPacket(playerId, *controlPacket);
+            BroadcastMutedTalkState(playerId, false);
         }
 
         // -------------------------------------------------------------------------------------
@@ -680,6 +683,34 @@ namespace SV
 
     };
 
+    static void BroadcastMutedTalkState(const uint16_t targetPlayerId, const bool active) noexcept
+    {
+        if (pNetGame == nullptr || pNetGame->pPlayerPool == nullptr)
+            return;
+
+        ControlPacket* controlPacket { nullptr };
+        PackAlloca(controlPacket, SV::ControlPacketType::mutedTalkState, sizeof(SV::MutedTalkPacket));
+        PackGetStruct(controlPacket, SV::MutedTalkPacket)->playerId = targetPlayerId;
+        PackGetStruct(controlPacket, SV::MutedTalkPacket)->active = active ? 1 : 0;
+
+        if (pNetGame->pPlayerPool->dwConnectedPlayers != 0)
+        {
+            const auto playerPoolSize = pNetGame->pPlayerPool->dwPlayerPoolSize;
+            for (uint16_t i { 0 }; i <= playerPoolSize; ++i)
+            {
+                if (i == targetPlayerId || !PlayerStore::IsPlayerHasPlugin(i))
+                    continue;
+                if (active)
+                {
+                    const auto* pPlayer = pNetGame->pPlayerPool->pPlayer[i];
+                    if (pPlayer == nullptr || !pPlayer->byteStreamedIn[targetPlayerId])
+                        continue;
+                }
+                Network::SendControlPacket(i, *controlPacket);
+            }
+        }
+    }
+
     void ConnectHandler(const uint16_t playerId, const SV::ConnectPacket& connectStruct) noexcept
     {
         PlayerStore::AddPlayerToStore(playerId, connectStruct.version, connectStruct.micro);
@@ -696,6 +727,7 @@ namespace SV
 
     void DisconnectHandler(const uint16_t playerId) noexcept
     {
+        BroadcastMutedTalkState(playerId, false);
         PlayerStore::RemovePlayerFromStore(playerId);
     }
 
@@ -787,6 +819,25 @@ namespace SV
                         stData->microVolume, stData->playersVolume, stData->radioVolume,
                         stData->sensitivity, stData->sound3d, stData->directSound,
                         stData->deviceIndex);
+                } break;
+                case SV::ControlPacketType::voiceLevel:
+                {
+                    const auto stData = PackGetStruct(&controlPacketRef, SV::VoiceLevelPacket);
+                    if (controlPacketRef->length != sizeof(*stData)) break;
+
+                    Pawn::OnPlayerVoiceLevelForAll(senderId, stData->level);
+                } break;
+                case SV::ControlPacketType::mutedTalkState:
+                {
+                    const auto stData = PackGetStruct(&controlPacketRef, SV::MutedTalkPacket);
+                    if (controlPacketRef->length != sizeof(*stData)) break;
+
+                    bool isMuted { false };
+                    const auto pPlayerInfo = PlayerStore::RequestPlayerWithSharedAccess(senderId);
+                    if (pPlayerInfo != nullptr) isMuted = pPlayerInfo->muteStatus.load(std::memory_order_relaxed);
+                    PlayerStore::ReleasePlayerWithSharedAccess(senderId);
+
+                    BroadcastMutedTalkState(senderId, (stData->active != 0) && isMuted);
                 } break;
             }
         }

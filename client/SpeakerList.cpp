@@ -10,6 +10,7 @@
 #include "SpeakerList.h"
 
 #include <cassert>
+#include <cstdio>
 #include <algorithm>
 
 #include <game/CPed.h>
@@ -23,7 +24,7 @@
 #include "PluginConfig.h"
 
 bool SpeakerList::Init(IDirect3DDevice9* const pDevice, const AddressesBase& addrBase,
-    const Resource& rSpeakerIcon, const Resource& rSpeakerFont) noexcept
+    const Resource& rSpeakerIcon, const Resource& rMutedIcon, const Resource& rSpeakerFont) noexcept
 {
     if (pDevice == nullptr)
         return false;
@@ -34,15 +35,20 @@ bool SpeakerList::Init(IDirect3DDevice9* const pDevice, const AddressesBase& add
     try
     {
         SpeakerList::tSpeakerIcon = MakeTexture(pDevice, rSpeakerIcon);
+        SpeakerList::tMutedIcon = MakeTexture(pDevice, rMutedIcon);
     }
     catch (const std::exception& exception)
     {
         Logger::LogToFile("[sv:err:speakerlist:init] : failed to create speaker icon");
         SpeakerList::tSpeakerIcon.reset();
+        SpeakerList::tMutedIcon.reset();
         return false;
     }
 
-    Memory::ScopeExit iconResetScope { [] { SpeakerList::tSpeakerIcon.reset(); } };
+    Memory::ScopeExit iconResetScope { [] {
+        SpeakerList::tSpeakerIcon.reset();
+        SpeakerList::tMutedIcon.reset();
+    } };
 
     {
         float varFontSize { 0.f };
@@ -86,6 +92,7 @@ void SpeakerList::Free() noexcept
         return;
 
     SpeakerList::tSpeakerIcon.reset();
+    SpeakerList::tMutedIcon.reset();
     SpeakerList::pSpeakerFont = nullptr;
 
     SpeakerList::initStatus = false;
@@ -106,6 +113,61 @@ void SpeakerList::Hide() noexcept
     SpeakerList::showStatus = false;
 }
 
+static void DrawPedBellyIcon(SAMP::CPlayerPool* const pPlayerPool, const WORD playerId,
+    const TexturePtr& icon, const float kBaseIconSize) noexcept
+{
+    if (icon == nullptr || !GameUtil::IsPlayerVisible(playerId))
+        return;
+
+    const auto pPlayer = pPlayerPool->GetPlayer(playerId);
+    if (pPlayer == nullptr) return;
+    const auto pPlayerPed = pPlayer->m_pPed;
+    if (pPlayerPed == nullptr) return;
+    const auto pGamePed = pPlayerPed->m_pGamePed;
+    if (pGamePed == nullptr) return;
+
+    const float distanceToCamera = (TheCamera.GetPosition() - pGamePed->GetPosition()).Magnitude();
+    if (distanceToCamera <= 0.1f) return;
+
+    float vSpeakerIconSize { 0.f };
+    if (!Render::ConvertBaseYValueToScreenYValue(kBaseIconSize, vSpeakerIconSize))
+        return;
+
+    vSpeakerIconSize *= PluginConfig::GetSpeakerIconScale();
+    vSpeakerIconSize *= 5.f / distanceToCamera;
+
+    float width, height;
+    RwV3d playerPos, screenPos;
+
+    pGamePed->GetBonePosition(playerPos, 2, false);
+    playerPos.z += 0.04f;
+
+    if (CSprite::CalcScreenCoors(playerPos, &screenPos, &width, &height, true, true))
+    {
+        screenPos.x -= vSpeakerIconSize / 2.f;
+        screenPos.y -= vSpeakerIconSize / 2.f;
+
+        const float addX = PluginConfig::GetSpeakerIconOffsetX() * 5.f / distanceToCamera;
+        const float addY = PluginConfig::GetSpeakerIconOffsetY() * 5.f / distanceToCamera;
+
+        icon->Draw(screenPos.x + addX, screenPos.y + addY,
+            vSpeakerIconSize, vSpeakerIconSize, -1, 0.f);
+    }
+}
+
+static void DrawShadowBoldText(ImDrawList* const drawList, ImFont* const font, const float fontSize,
+    const ImVec2& pos, const DWORD rgbColor, const DWORD alphaByte, const char* const text) noexcept
+{
+    const DWORD shadowAlpha = static_cast<DWORD>(static_cast<float>(alphaByte) * 0.85f);
+    const ImU32 shadowCol = shadowAlpha << 24;
+    const ImU32 textCol = (rgbColor & 0x00ffffff) | (alphaByte << 24);
+
+    drawList->AddText(font, fontSize, { pos.x + 1.5f, pos.y + 1.5f }, shadowCol, text);
+    drawList->AddText(font, fontSize, { pos.x + 1.0f, pos.y + 1.0f }, shadowCol, text);
+    drawList->AddText(font, fontSize, pos, textCol, text);
+    drawList->AddText(font, fontSize, { pos.x + 0.7f, pos.y }, textCol, text);
+}
+
 void SpeakerList::Render()
 {
     if (!SpeakerList::initStatus || !SpeakerList::showStatus)
@@ -124,30 +186,23 @@ void SpeakerList::Render()
 
     if (!ImGuiUtil::BeginRender()) return;
 
-    const ImVec2 vWindowPadding { 4, 8 };
-    const ImVec2 vFramePadding { 4, 8 };
-    const ImVec2 vItemPadding { 4, 8 };
+    const ImVec2 vWindowPadding { 2, 4 };
+    const ImVec2 vFramePadding { 2, 5 };
 
     ImGui::PushFont(SpeakerList::pSpeakerFont);
 
-    const float vWidth = vScrWidth / 2.f - vLeftIndent;
-    const float vHeight = 2.f * vWindowPadding.y + (kBaseLinesCount *
-        (ImGui::GetTextLineHeight() + vFramePadding.y));
-
-    const float vIconWidth = ImGui::GetTextLineHeight() + 5.f;
-    const float vNickWidth = 0.2f * (vWidth - vIconWidth);
-    const float vStreamsWidth = 0.8f * (vWidth - vIconWidth);
+    const float vLineStep = ImGui::GetTextLineHeight() + vFramePadding.y;
+    const float vWidth = vScrWidth * 0.45f;
+    const float vHeight = 2.f * vWindowPadding.y + (kBaseLinesCount * vLineStep);
 
     const float vPosX = vLeftIndent;
-    const float vPosY = (vScrHeight - vHeight) / 2.f;
+    const float vPosY = vScrHeight * 0.54f;
 
     ImGui::SetNextWindowPos({ vPosX, vPosY });
     ImGui::SetNextWindowSize({ vWidth, vHeight });
 
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, vFramePadding);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, vWindowPadding);
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemInnerSpacing, vItemPadding);
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, vItemPadding);
 
     if (ImGui::Begin("speakerListWindow", nullptr,
         ImGuiWindowFlags_NoCollapse |
@@ -160,117 +215,83 @@ void SpeakerList::Render()
         ImGuiWindowFlags_NoResize |
         ImGuiWindowFlags_NoInputs))
     {
-        ImGui::Columns(3, nullptr, false);
-
-        ImGui::SetColumnWidth(0, vIconWidth);
-        ImGui::SetColumnWidth(1, vNickWidth);
-        ImGui::SetColumnWidth(2, vStreamsWidth);
-
-        ImGui::SetColumnOffset(0, vWindowPadding.x);
-        ImGui::SetColumnOffset(1, vWindowPadding.x + vIconWidth + vFramePadding.x);
-        ImGui::SetColumnOffset(2, vWindowPadding.x + vIconWidth + vFramePadding.x + vNickWidth + vFramePadding.x);
+        ImDrawList* const drawList = ImGui::GetWindowDrawList();
+        const float fontSize = SpeakerList::pSpeakerFont->FontSize;
+        const DWORD nowTick = GetTickCount();
 
         int curTextLine { 0 };
 
         for (WORD playerId { 0 }; playerId < MAX_PLAYERS; ++playerId)
         {
-            if (curTextLine >= kBaseLinesCount) break;
-
-            if (const auto playerName = pPlayerPool->GetName(playerId); playerName != nullptr)
+            const bool isSpeaking = !SpeakerList::playerStreams[playerId].empty();
+            bool isMutedTalking = false;
+            if (!isSpeaking && SpeakerList::mutedPlayerSinceTick[playerId] != 0)
             {
-                if (!SpeakerList::playerStreams[playerId].empty())
+                if (nowTick - SpeakerList::mutedPlayerSinceTick[playerId] < 15000)
+                    isMutedTalking = true;
+                else
+                    SpeakerList::mutedPlayerSinceTick[playerId] = 0;
+            }
+
+            if (!isSpeaking && !isMutedTalking)
+                continue;
+
+            const auto playerName = pPlayerPool->GetName(playerId);
+            if (playerName == nullptr)
+                continue;
+
+            if (isSpeaking)
+            {
+                DrawPedBellyIcon(pPlayerPool, playerId, SpeakerList::tSpeakerIcon, kBaseIconSize);
+            }
+            else if (isMutedTalking)
+            {
+                DrawPedBellyIcon(pPlayerPool, playerId, SpeakerList::tSpeakerIcon, kBaseIconSize);
+                DrawPedBellyIcon(pPlayerPool, playerId, SpeakerList::tMutedIcon, kBaseIconSize);
+            }
+
+            if (isSpeaking && curTextLine < kBaseLinesCount)
+            {
+                const DWORD alphaByte = static_cast<DWORD>((1.f - static_cast<float>(curTextLine) /
+                    static_cast<float>(kBaseLinesCount)) * 255.f);
+
+                const float lineX = vPosX + vWindowPadding.x;
+                const float lineY = vPosY + vWindowPadding.y + static_cast<float>(curTextLine) * vLineStep;
+
+                char nickBuf[64];
+                if (_strnicmp(playerName, "Game_master", 11) == 0)
                 {
-                    for (const auto& playerStream : SpeakerList::playerStreams[playerId])
-                    {
-                        if (playerStream.second.GetType() == StreamType::LocalStreamAtPlayer)
-                        {
-                            if (GameUtil::IsPlayerVisible(playerId))
-                            {
-                                if (const auto pPlayer = pPlayerPool->GetPlayer(playerId); pPlayer != nullptr)
-                                {
-                                    if (const auto pPlayerPed = pPlayer->m_pPed; pPlayerPed != nullptr)
-                                    {
-                                        if (const auto pGamePed = pPlayerPed->m_pGamePed; pGamePed != nullptr)
-                                        {
-                                            const float distanceToCamera = (TheCamera.GetPosition() - pGamePed->GetPosition()).Magnitude();
-
-                                            float vSpeakerIconSize { 0.f };
-
-                                            if (Render::ConvertBaseYValueToScreenYValue(kBaseIconSize, vSpeakerIconSize))
-                                            {
-                                                vSpeakerIconSize *= PluginConfig::GetSpeakerIconScale();
-                                                vSpeakerIconSize *= 5.f / distanceToCamera;
-
-                                                float width, height;
-                                                RwV3d playerPos, screenPos;
-
-                                                pGamePed->GetBonePosition(playerPos, 1, false);
-                                                playerPos.z += 1.f;
-
-                                                if (CSprite::CalcScreenCoors(playerPos, &screenPos, &width, &height, true, true))
-                                                {
-                                                    screenPos.x -= vSpeakerIconSize / 2.f;
-                                                    screenPos.y -= vSpeakerIconSize / 2.f;
-
-                                                    const float addX = PluginConfig::GetSpeakerIconOffsetX() * 5.f / distanceToCamera;
-                                                    const float addY = PluginConfig::GetSpeakerIconOffsetY() * 5.f / distanceToCamera;
-
-                                                    SpeakerList::tSpeakerIcon->Draw(screenPos.x + addX, screenPos.y + addY,
-                                                        vSpeakerIconSize, vSpeakerIconSize, -1, 0.f);
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-
-                            break;
-                        }
-                    }
-
-                    ImGui::PushID(playerId);
-
-                    const auto alphaLevel = static_cast<DWORD>((1.f - static_cast<float>(curTextLine) /
-                        static_cast<float>(kBaseLinesCount)) * 255.f) << 24;
-
-                    const auto color = ImGui::ColorConvertU32ToFloat4(0x00ffffff | alphaLevel);
-
-                    ImGui::Image(SpeakerList::tSpeakerIcon->GetTexture(), { ImGui::GetTextLineHeight(),
-                        ImGui::GetTextLineHeight() }, { 0, 0 }, { 1, 1 }, color);
-
-                    ImGui::NextColumn();
-
-                    ImGui::TextColored(color, "%s (%hu)", playerName, playerId);
-
-                    ImGui::NextColumn();
-
-                    for (const auto& streamInfo : SpeakerList::playerStreams[playerId])
-                    {
-                        if (streamInfo.second.GetColor() == NULL)
-                            continue;
-
-                        ImGui::PushID(&streamInfo);
-
-                        const auto streamColor = ImGui::ColorConvertU32ToFloat4((streamInfo.second.GetColor() & 0x00ffffff) | alphaLevel);
-
-                        ImGui::TextColored(streamColor, "[%s]", streamInfo.second.GetName().c_str());
-
-                        ImGui::SameLine();
-                        ImGui::PopID();
-                    }
-
-                    ImGui::NextColumn();
-                    ImGui::PopID();
-
-                    ++curTextLine;
+                    std::snprintf(nickBuf, sizeof(nickBuf), "\xD0\x98\xD0\xB3\xD1\x80\xD0\xBE\xD0\xB2\xD0\xBE\xD0\xB9 \xD0\xBC\xD0\xB0\xD1\x81\xD1\x82\xD0\xB5\xD1\x80");
                 }
+                else
+                {
+                    std::snprintf(nickBuf, sizeof(nickBuf), "%s (%hu)", playerName, playerId);
+                }
+                DrawShadowBoldText(drawList, SpeakerList::pSpeakerFont, fontSize,
+                    { lineX, lineY }, 0x00ffffff, alphaByte, nickBuf);
+
+                float cursorX = lineX + SpeakerList::pSpeakerFont->CalcTextSizeA(fontSize, FLT_MAX, 0.f, nickBuf).x + 8.f;
+
+                for (const auto& streamInfo : SpeakerList::playerStreams[playerId])
+                {
+                    if (streamInfo.second.GetColor() == NULL)
+                        continue;
+
+                    char tagBuf[96];
+                    std::snprintf(tagBuf, sizeof(tagBuf), "[%s]", streamInfo.second.GetName().c_str());
+                    DrawShadowBoldText(drawList, SpeakerList::pSpeakerFont, fontSize,
+                        { cursorX, lineY }, streamInfo.second.GetColor(), alphaByte, tagBuf);
+                    cursorX += SpeakerList::pSpeakerFont->CalcTextSizeA(fontSize, FLT_MAX, 0.f, tagBuf).x + 6.f;
+                }
+
+                ++curTextLine;
             }
         }
 
         ImGui::End();
     }
 
-    ImGui::PopStyleVar(4);
+    ImGui::PopStyleVar(2);
     ImGui::PopFont();
 
     ImGuiUtil::EndRender();
@@ -336,10 +357,27 @@ void SpeakerList::OnSpeakerStop(const Stream& stream, const WORD speaker) noexce
     SpeakerList::playerStreams[speaker].erase((Stream*)(&stream));
 }
 
+void SpeakerList::SetPlayerMutedTalk(const WORD playerId, const bool active) noexcept
+{
+    if (playerId >= MAX_PLAYERS)
+        return;
+
+    SpeakerList::mutedPlayerSinceTick[playerId] = active ? GetTickCount() : 0;
+}
+
+void SpeakerList::ResetAll() noexcept
+{
+    for (auto& s : SpeakerList::playerStreams)
+        s.clear();
+    SpeakerList::mutedPlayerSinceTick.fill(0);
+}
+
 bool SpeakerList::initStatus { false };
 bool SpeakerList::showStatus { false };
 
 ImFont* SpeakerList::pSpeakerFont { nullptr };
 TexturePtr SpeakerList::tSpeakerIcon { nullptr };
+TexturePtr SpeakerList::tMutedIcon { nullptr };
 
 std::array<std::unordered_map<Stream*, StreamInfo>, MAX_PLAYERS> SpeakerList::playerStreams;
+std::array<DWORD, MAX_PLAYERS> SpeakerList::mutedPlayerSinceTick {};

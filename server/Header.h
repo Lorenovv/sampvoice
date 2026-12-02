@@ -79,7 +79,9 @@ namespace SV
             applyConfig,
             resetConfig,
             syncDevices,
-            voiceUiState
+            voiceUiState,
+            voiceLevel,
+            mutedTalkState
         };
     };
 
@@ -267,6 +269,17 @@ namespace SV
     struct VoiceUiStatePacket
     {
         uint8_t open;
+    };
+
+    struct VoiceLevelPacket
+    {
+        uint8_t level;
+    };
+
+    struct MutedTalkPacket
+    {
+        uint16_t playerId;
+        uint8_t  active;
     };
 
 #pragma pack(pop)

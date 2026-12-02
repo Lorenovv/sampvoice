@@ -168,7 +168,7 @@ void MicroIcon::Render() noexcept
             return;
 
         vIconX = scrW * 0.5f;
-        vIconY = scrH * 0.62f;
+        vIconY = scrH * 0.76f;
     }
 
     vIconX -= vIconSize / 2.f;

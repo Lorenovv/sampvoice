@@ -889,6 +889,7 @@
     <Image Include="resources\micro_muted.png" />
     <Image Include="resources\micro_passive.png" />
     <Image Include="resources\speaker.png" />
+    <Image Include="resources\speaker_slash.png" />
   </ItemGroup>
   <ItemGroup>
     <Font Include="resources\font.ttf" />

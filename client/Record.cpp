@@ -257,6 +257,7 @@ void Record::Free() noexcept
 
     Record::StopRecording();
     Record::vadMode = false;
+    Record::uiOpen = false;
     BASS_ChannelStop(Record::recordChannel);
     BASS_RecordFree();
 
@@ -290,18 +291,19 @@ void Record::Tick() noexcept
     }
 }
 
-void Record::SetVadMode(const bool vadEnable) noexcept
+void Record::UpdateCaptureState() noexcept
 {
-    Record::vadMode = vadEnable;
-
     if (!Record::initStatus || Record::checkStatus)
         return;
 
-    if (vadEnable && PluginConfig::GetMicroEnable())
+    const bool activeCapture = Record::recordStatus ||
+        ((Record::vadMode || Record::uiOpen) && PluginConfig::GetMicroEnable());
+
+    if (activeCapture)
     {
         BASS_ChannelPlay(Record::recordChannel, FALSE);
     }
-    else if (!Record::recordStatus)
+    else
     {
         BASS_ChannelPause(Record::recordChannel);
         opus_encoder_ctl(Record::encoder, OPUS_RESET_STATE);
@@ -310,6 +312,18 @@ void Record::SetVadMode(const bool vadEnable) noexcept
         if (bufferSize != -1 && bufferSize != 0)
             BASS_ChannelGetData(Record::recordChannel, nullptr, bufferSize);
     }
+}
+
+void Record::SetVadMode(const bool vadEnable) noexcept
+{
+    Record::vadMode = vadEnable;
+    Record::UpdateCaptureState();
+}
+
+void Record::SetUiOpen(const bool open) noexcept
+{
+    Record::uiOpen = open;
+    Record::UpdateCaptureState();
 }
 
 bool Record::IsVadMode() noexcept
@@ -324,7 +338,7 @@ bool Record::ReadFrame(float& outRms) noexcept
     if (!Record::initStatus || Record::checkStatus)
         return false;
 
-    if (!Record::recordStatus && !Record::vadMode)
+    if (!Record::recordStatus && !Record::vadMode && !Record::uiOpen)
         return false;
 
     const auto cBufferSize = BASS_ChannelGetData(Record::recordChannel, nullptr, BASS_DATA_AVAILABLE);
@@ -429,7 +443,7 @@ void Record::StopRecording() noexcept
 
     opus_encoder_ctl(Record::encoder, OPUS_RESET_STATE);
 
-    if (Record::vadMode && PluginConfig::GetMicroEnable())
+    if ((Record::vadMode || Record::uiOpen) && PluginConfig::GetMicroEnable())
         return;
 
     BASS_ChannelPause(Record::recordChannel);
@@ -503,10 +517,11 @@ void Record::SetMicroEnable(const bool microEnable) noexcept
     {
         Record::StopRecording();
         Record::StopChecking();
+        Record::UpdateCaptureState();
     }
-    else if (Record::vadMode && !Record::checkStatus)
+    else
     {
-        BASS_ChannelPlay(Record::recordChannel, FALSE);
+        Record::UpdateCaptureState();
     }
 }
 
@@ -545,7 +560,7 @@ void Record::SetMicroDevice(const int deviceIndex) noexcept
         return;
 
     const bool activeCapture = Record::recordStatus || Record::checkStatus ||
-        (Record::vadMode && PluginConfig::GetMicroEnable());
+        ((Record::vadMode || Record::uiOpen) && PluginConfig::GetMicroEnable());
 
     Record::recordChannel = BASS_RecordStart(SV::kFrequency, 1,
         !activeCapture ? BASS_RECORD_PAUSE : NULL, nullptr, nullptr);
@@ -588,6 +603,7 @@ bool Record::initStatus { false };
 bool Record::checkStatus { false };
 bool Record::recordStatus { false };
 bool Record::vadMode { false };
+bool Record::uiOpen { false };
 
 HRECORD Record::recordChannel { NULL };
 OpusEncoder* Record::encoder { nullptr };

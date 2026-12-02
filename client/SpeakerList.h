@@ -36,14 +36,14 @@ class SpeakerList {
 private:
 
     static constexpr int kBaseLinesCount = 12;
-    static constexpr float kBaseLeftIndent = 37.f;
-    static constexpr float kBaseIconSize = 36.f;
-    static constexpr float kBaseFontSize = 7.5f;
+    static constexpr float kBaseLeftIndent = 14.f;
+    static constexpr float kBaseIconSize = 34.f;
+    static constexpr float kBaseFontSize = 9.5f;
 
 public:
 
     static bool Init(IDirect3DDevice9* pDevice, const AddressesBase& addrBase,
-        const Resource& rSpeakerIcon, const Resource& rSpeakerFont) noexcept;
+        const Resource& rSpeakerIcon, const Resource& rMutedIcon, const Resource& rSpeakerFont) noexcept;
     static void Free() noexcept;
 
     static void Show() noexcept;
@@ -67,6 +67,8 @@ public:
 
     static void OnSpeakerPlay(const Stream& stream, WORD speaker) noexcept;
     static void OnSpeakerStop(const Stream& stream, WORD speaker) noexcept;
+    static void SetPlayerMutedTalk(WORD playerId, bool active) noexcept;
+    static void ResetAll() noexcept;
 
 private:
 
@@ -75,7 +77,9 @@ private:
 
     static ImFont* pSpeakerFont;
     static TexturePtr tSpeakerIcon;
+    static TexturePtr tMutedIcon;
 
     static std::array<std::unordered_map<Stream*, StreamInfo>, MAX_PLAYERS> playerStreams;
+    static std::array<DWORD, MAX_PLAYERS> mutedPlayerSinceTick;
 
 };

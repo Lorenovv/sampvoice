@@ -50,6 +50,7 @@
 #define ActiveMicroIconResource IDB_PNG2, "PNG"
 #define MutedMicroIconResource IDB_PNG3, "PNG"
 #define SpeakerIconResource IDB_PNG5, "PNG"
+#define MutedSlashIconResource IDB_PNG6, "PNG"
 
 bool Plugin::OnPluginLoad(const HMODULE hModule) noexcept
 {
@@ -165,6 +166,7 @@ void Plugin::MainLoop()
 
         Plugin::toggleActive = false;
         Plugin::StopTransmit(false);
+        Plugin::SetMutedTalkActive(false);
         KeyFilter::ReleaseAllKeys();
         Plugin::gameStatus = false;
     }
@@ -223,8 +225,14 @@ void Plugin::MainLoop()
             {
                 Logger::LogToFile("[sv:dbg:plugin] : toggle key(%hhx) pressed", keyEvent.keyId);
 
-                if (!Record::GetMicroEnable() || Plugin::muteStatus || Plugin::recordBusy)
+                if (!Record::GetMicroEnable() || Plugin::recordBusy)
                     continue;
+
+                if (Plugin::muteStatus)
+                {
+                    Plugin::SetMutedTalkActive(!Plugin::mutedTalkSent);
+                    continue;
+                }
 
                 if (!Plugin::toggleActive)
                 {
@@ -254,7 +262,7 @@ void Plugin::MainLoop()
                 }
                 else
                 {
-                    MicroIcon::SwitchToMutedIcon();
+                    Plugin::SetMutedTalkActive(true);
                 }
             }
             else if (!Plugin::muteStatus)
@@ -278,7 +286,7 @@ void Plugin::MainLoop()
                 }
                 else if (Plugin::muteStatus)
                 {
-                    MicroIcon::SwitchToPassiveIcon();
+                    Plugin::SetMutedTalkActive(false);
                 }
             }
             else if (!Plugin::muteStatus)
@@ -293,30 +301,72 @@ void Plugin::MainLoop()
     float frameRms { 0.f };
     BYTE frameBuffer[Network::kMaxVoiceDataSize];
 
+    constexpr float kRmsFloor = 0.002f;
+    constexpr float kRmsSpan = 0.118f;
+
     while (Record::ReadFrame(frameRms))
     {
+        if (Plugin::voiceUiOpen && Record::GetMicroEnable())
+        {
+            const float norm = std::clamp((frameRms - kRmsFloor) / kRmsSpan, 0.f, 1.f);
+            const float rawPct = (frameRms > kRmsFloor) ? (std::powf(norm, 1.f / 1.8f) * 100.f) : 0.f;
+            Plugin::vadUiSmoothedLevel = (std::max)(rawPct, Plugin::vadUiSmoothedLevel * 0.72f);
+
+            const DWORD nowLvl = GetTickCount();
+            if (nowLvl - Plugin::lastVoiceLevelTick >= 55)
+            {
+                Plugin::lastVoiceLevelTick = nowLvl;
+                SV::VoiceLevelPacket lvlPkt {};
+                lvlPkt.level = static_cast<UINT8>(std::clamp<int>(
+                    static_cast<int>(std::lroundf(Plugin::vadUiSmoothedLevel)), 0, 100));
+                Network::SendControlPacket(SV::ControlPacketType::voiceLevel, &lvlPkt, sizeof(lvlPkt));
+            }
+        }
+
         if (PluginConfig::GetInputMode() == 2 && !Plugin::recordBusy)
         {
-            if (Plugin::muteStatus || !Record::GetMicroEnable() || Plugin::voiceUiOpen)
+            if (!Record::GetMicroEnable() || Plugin::voiceUiOpen)
             {
                 if (Plugin::recordStatus)
                     Plugin::StopTransmit(false);
+                if (Plugin::mutedTalkSent)
+                    Plugin::SetMutedTalkActive(false);
             }
             else
             {
                 const float normSens = static_cast<float>(std::clamp(PluginConfig::GetSensitivity(), 0, 100)) / 100.f;
-                const float threshold = 0.004f + 0.116f * std::powf(normSens, 1.8f);
+                const float threshold = kRmsFloor + kRmsSpan * std::powf(normSens, 1.8f);
                 const DWORD now = GetTickCount();
 
-                if (frameRms >= threshold)
+                if (Plugin::muteStatus)
                 {
-                    Plugin::vadLastVoiceTick = now;
-                    if (!Plugin::recordStatus)
-                        Plugin::StartTransmit(PluginConfig::GetTalkKey());
+                    if (Plugin::recordStatus)
+                        Plugin::StopTransmit(false);
+                    if (frameRms >= threshold)
+                    {
+                        Plugin::vadLastVoiceTick = now;
+                        Plugin::SetMutedTalkActive(true);
+                    }
+                    else if (Plugin::mutedTalkSent && (now - Plugin::vadLastVoiceTick >= 450))
+                    {
+                        Plugin::SetMutedTalkActive(false);
+                    }
                 }
-                else if (Plugin::recordStatus && (now - Plugin::vadLastVoiceTick >= 450))
+                else
                 {
-                    Plugin::StopTransmit(false);
+                    if (Plugin::mutedTalkSent)
+                        Plugin::SetMutedTalkActive(false);
+
+                    if (frameRms >= threshold)
+                    {
+                        Plugin::vadLastVoiceTick = now;
+                        if (!Plugin::recordStatus)
+                            Plugin::StartTransmit(PluginConfig::GetTalkKey());
+                    }
+                    else if (Plugin::recordStatus && (now - Plugin::vadLastVoiceTick >= 450))
+                    {
+                        Plugin::StopTransmit(false);
+                    }
                 }
             }
         }
@@ -406,6 +456,7 @@ void Plugin::ControlPacketHandler(const ControlPacket& controlPacket)
             Logger::LogToFile("[sv:dbg:plugin:mutedisable]");
 
             Plugin::muteStatus = false;
+            Plugin::SetMutedTalkActive(false);
         } break;
         case SV::ControlPacketType::startRecord:
         {
@@ -695,13 +746,24 @@ void Plugin::ControlPacketHandler(const ControlPacket& controlPacket)
             if (controlPacket.length != sizeof(stData)) break;
 
             Plugin::voiceUiOpen = (stData.open != 0);
+            Plugin::vadUiSmoothedLevel = 0.f;
+            Plugin::lastVoiceLevelTick = 0;
+            Record::SetUiOpen(Plugin::voiceUiOpen);
 
             if (Plugin::voiceUiOpen)
             {
                 KeyFilter::ReleaseAllKeys();
                 if (PluginConfig::GetInputMode() != 0 && Plugin::recordStatus)
                     Plugin::StopTransmit(false);
+                Plugin::SetMutedTalkActive(false);
             }
+        } break;
+        case SV::ControlPacketType::mutedTalkState:
+        {
+            const auto& stData = *reinterpret_cast<const SV::MutedTalkPacket*>(controlPacket.data);
+            if (controlPacket.length != sizeof(stData)) break;
+
+            SpeakerList::SetPlayerMutedTalk(stData.playerId, stData.active != 0);
         } break;
     }
 }
@@ -709,13 +771,17 @@ void Plugin::ControlPacketHandler(const ControlPacket& controlPacket)
 void Plugin::DisconnectHandler()
 {
     Plugin::streamTable.clear();
+    SpeakerList::ResetAll();
 
     Plugin::muteStatus = false;
+    Plugin::mutedTalkSent = false;
     Plugin::recordStatus = false;
     Plugin::recordBusy = false;
     Plugin::toggleActive = false;
     Plugin::voiceUiOpen = false;
     Plugin::pendingClientSync = false;
+    Plugin::vadUiSmoothedLevel = 0.f;
+    Plugin::lastVoiceLevelTick = 0;
 
     MicroIcon::SetPassiveIcon();
 
@@ -770,6 +836,7 @@ void Plugin::OnDeviceInit(IDirect3D9* const pDirect,
 
     SpeakerList::Init(pDevice, *Plugin::pAddresses,
         Resource(Plugin::pModuleHandle, SpeakerIconResource),
+        Resource(Plugin::pModuleHandle, MutedSlashIconResource),
         Resource(Plugin::pModuleHandle, FontResource));
     Logger::LogToFile("[sv:dbg:plugin] : SpeakerList::Init done");
 
@@ -820,6 +887,7 @@ void Plugin::OnAfterReset(IDirect3DDevice9* const pDevice,
 
     SpeakerList::Init(pDevice, *Plugin::pAddresses,
         Resource(Plugin::pModuleHandle, SpeakerIconResource),
+        Resource(Plugin::pModuleHandle, MutedSlashIconResource),
         Resource(Plugin::pModuleHandle, FontResource));
 
     PluginMenu::Init(pDevice, *Plugin::pAddresses,
@@ -846,6 +914,21 @@ void Plugin::DrawRadarHook()
 
     SpeakerList::Render();
     MicroIcon::Render();
+}
+
+void Plugin::SetMutedTalkActive(const bool active) noexcept
+{
+    if (active) MicroIcon::SwitchToMutedIcon();
+    else MicroIcon::SwitchToPassiveIcon();
+
+    if (Plugin::mutedTalkSent == active)
+        return;
+
+    Plugin::mutedTalkSent = active;
+    SV::MutedTalkPacket pkt {};
+    pkt.playerId = 0;
+    pkt.active = active ? 1 : 0;
+    Network::SendControlPacket(SV::ControlPacketType::mutedTalkState, &pkt, sizeof(pkt));
 }
 
 void Plugin::StartTransmit(const BYTE keyId) noexcept
@@ -940,6 +1023,7 @@ HMODULE Plugin::pModuleHandle { NULL };
 AddressesBasePtr Plugin::pAddresses { nullptr };
 
 bool Plugin::muteStatus { false };
+bool Plugin::mutedTalkSent { false };
 bool Plugin::recordStatus { false };
 bool Plugin::recordBusy { false };
 bool Plugin::toggleActive { false };
@@ -947,6 +1031,8 @@ bool Plugin::voiceUiOpen { false };
 bool Plugin::pendingClientSync { false };
 BYTE Plugin::activeTalkKey { 0x58 };
 DWORD Plugin::vadLastVoiceTick { 0 };
+DWORD Plugin::lastVoiceLevelTick { 0 };
+float Plugin::vadUiSmoothedLevel { 0.f };
 
 std::map<DWORD, StreamPtr> Plugin::streamTable;
 std::string Plugin::blacklistFilePath;

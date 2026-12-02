@@ -30,6 +30,7 @@ void Pawn::Free() noexcept
     Pawn::callbacksOnPlayerVoiceDevices.clear();
     Pawn::callbacksOnPlayerVoiceDevice.clear();
     Pawn::callbacksOnPlayerVoiceSync.clear();
+    Pawn::callbacksOnPlayerVoiceLevel.clear();
 
     Logger::LogToFile("[sv:dbg:pawn:free] : module released");
 
@@ -144,6 +145,12 @@ void Pawn::RegisterScript(AMX* const amx)
         Logger::LogToFile("[sv:dbg:pawn:register] : finded 'OnPlayerVoiceSync' callback function (index:%d)", tmpIndex);
         Pawn::callbacksOnPlayerVoiceSync.emplace_back(amx, tmpIndex);
     }
+
+    if (amx_FindPublic(amx, "OnPlayerVoiceLevel", &tmpIndex) == 0 && tmpIndex >= 0)
+    {
+        Logger::LogToFile("[sv:dbg:pawn:register] : finded 'OnPlayerVoiceLevel' callback function (index:%d)", tmpIndex);
+        Pawn::callbacksOnPlayerVoiceLevel.emplace_back(amx, tmpIndex);
+    }
 }
 
 void Pawn::OnPlayerActivationKeyPressForAll(const uint16_t playerid, const uint8_t keyid) noexcept
@@ -189,6 +196,14 @@ void Pawn::OnPlayerVoiceSyncForAll(const uint16_t playerid, const uint8_t mode,
 
     for (const auto& iCallback : Pawn::callbacksOnPlayerVoiceSync)
         iCallback.Call(devIndex, ds, s3d, sens, rv, pv, mv, kr, kt, mode, playerid);
+}
+
+void Pawn::OnPlayerVoiceLevelForAll(const uint16_t playerid, const uint8_t level) noexcept
+{
+    if (Pawn::pInterface == nullptr) return;
+
+    for (const auto& iCallback : Pawn::callbacksOnPlayerVoiceLevel)
+        iCallback.Call(level, playerid);
 }
 
 cell AMX_NATIVE_CALL Pawn::n_SvDebug(AMX* const amx, cell* const params)
@@ -1249,3 +1264,4 @@ std::vector<Pawn::AmxCallback> Pawn::callbacksOnPlayerActivationKeyRelease;
 std::vector<Pawn::AmxCallback> Pawn::callbacksOnPlayerVoiceDevices;
 std::vector<Pawn::AmxCallback> Pawn::callbacksOnPlayerVoiceDevice;
 std::vector<Pawn::AmxCallback> Pawn::callbacksOnPlayerVoiceSync;
+std::vector<Pawn::AmxCallback> Pawn::callbacksOnPlayerVoiceLevel;

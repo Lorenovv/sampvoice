@@ -50,8 +50,26 @@ WORD Channel::GetSpeaker() const noexcept
 
 bool Channel::IsActive() const noexcept
 {
+    if (this->speaker == SV::kNonePlayer)
+        return false;
+
+    const DWORD now = GetTickCount();
+    const DWORD elapsed = (this->lastPushTick != 0) ? (now - this->lastPushTick) : 0;
+
+    if (!this->playing)
+        return elapsed < 450;
+
     const auto bufferSize = BASS_ChannelGetData(this->handle, nullptr, BASS_DATA_AVAILABLE);
-    return bufferSize != -1 && bufferSize != 0;
+    const auto status = BASS_ChannelIsActive(this->handle);
+
+    if (elapsed >= 900)
+        return false;
+
+    if (elapsed >= 350 && (bufferSize == -1 || bufferSize == 0 ||
+        status == BASS_ACTIVE_STOPPED || status == BASS_ACTIVE_PAUSED))
+        return false;
+
+    return (bufferSize != -1 && bufferSize != 0) || elapsed < 350;
 }
 
 void Channel::Reset() noexcept
@@ -65,12 +83,15 @@ void Channel::Reset() noexcept
 
     this->speaker = SV::kNonePlayer;
     this->expectedPacketNumber = 0;
+    this->lastPushTick = 0;
     this->initialized = false;
     this->playing = false;
 }
 
 void Channel::Push(const DWORD packetNumber, const BYTE* const dataPtr, const DWORD dataSize) noexcept
 {
+    this->lastPushTick = GetTickCount();
+
     if (!this->initialized || packetNumber == NULL)
     {
         Logger::LogToFile("[sv:dbg:channel:push] : init channel (speaker:%hu)", this->speaker);

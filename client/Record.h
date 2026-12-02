@@ -46,6 +46,9 @@ public:
     static void SetVadMode(bool vadEnable) noexcept;
     static bool IsVadMode() noexcept;
 
+    static void SetUiOpen(bool open) noexcept;
+    static void UpdateCaptureState() noexcept;
+
     static bool ReadFrame(float& outRms) noexcept;
     static DWORD EncodeFrame(BYTE* bufferPtr, DWORD bufferSize) noexcept;
     static DWORD GetFrame(BYTE* bufferPtr, DWORD bufferSize) noexcept;
@@ -71,6 +74,7 @@ private:
     static bool checkStatus;
     static bool recordStatus;
     static bool vadMode;
+    static bool uiOpen;
 
     static HRECORD recordChannel;
     static OpusEncoder* encoder;

@@ -63,6 +63,7 @@ private:
     std::array<opus_int16, SV::kFrameSizeInSamples> decBuffer;
 
     DWORD expectedPacketNumber { 0 };
+    DWORD lastPushTick { 0 };
     bool initialized { false };
     bool playing { false };
 

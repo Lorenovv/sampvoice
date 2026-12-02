@@ -76,6 +76,8 @@ IDB_PNG4                PNG                     "micro_passive.png"
 
 IDB_PNG5                PNG                     "speaker.png"
 
+IDB_PNG6                PNG                     "speaker_slash.png"
+
 #endif    // Русский (Россия) resources
 /////////////////////////////////////////////////////////////////////////////
 

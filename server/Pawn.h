@@ -302,6 +302,7 @@ public:
     static void OnPlayerVoiceDeviceForAll(uint16_t playerid, int index, int total, int selected, const std::string& name) noexcept;
     static void OnPlayerVoiceSyncForAll(uint16_t playerid, uint8_t mode, uint8_t kt, uint8_t kr,
         uint8_t mv, uint16_t pv, uint16_t rv, uint8_t sens, uint8_t s3d, uint8_t ds, int8_t devIndex) noexcept;
+    static void OnPlayerVoiceLevelForAll(uint16_t playerid, uint8_t level) noexcept;
 
 private:
 
@@ -444,5 +445,6 @@ private:
     static std::vector<AmxCallback> callbacksOnPlayerVoiceDevices;
     static std::vector<AmxCallback> callbacksOnPlayerVoiceDevice;
     static std::vector<AmxCallback> callbacksOnPlayerVoiceSync;
+    static std::vector<AmxCallback> callbacksOnPlayerVoiceLevel;
 
 };
