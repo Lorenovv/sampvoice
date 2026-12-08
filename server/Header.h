@@ -81,7 +81,8 @@ namespace SV
             syncDevices,
             voiceUiState,
             voiceLevel,
-            mutedTalkState
+            mutedTalkState,
+            playerHideName
         };
     };
 
@@ -280,6 +281,12 @@ namespace SV
     {
         uint16_t playerId;
         uint8_t  active;
+    };
+
+    struct PlayerHideNamePacket
+    {
+        uint16_t playerId;
+        uint8_t  hidden;
     };
 
 #pragma pack(pop)

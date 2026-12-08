@@ -33,6 +33,7 @@
 #include "DynamicLocalStreamAtPlayer.h"
 #include "DynamicLocalStreamAtObject.h"
 
+#include <array>
 #include <atomic>
 #include <cstring>
 #include <ctime>
@@ -53,8 +54,12 @@ namespace SV
     std::map<uint32_t, Stream*> streamTable;
     std::set<DynamicStream*> dlstreamList;
     std::vector<WorkerPtr> workers;
+    std::array<std::atomic_bool, MAX_PLAYERS> hiddenNameTable {};
+    std::array<std::atomic_bool, MAX_PLAYERS> pendingHideSync {};
 
     static void BroadcastMutedTalkState(uint16_t targetPlayerId, bool active) noexcept;
+    static void BroadcastPlayerHideName(uint16_t targetPlayerId, bool hidden) noexcept;
+    static void SyncHiddenNamesToPlayer(uint16_t listenerId) noexcept;
 
     class PawnHandler : public PawnInterface {
     public:
@@ -681,7 +686,64 @@ namespace SV
             return Network::SendControlPacket(playerId, *controlPacket);
         }
 
+        bool SvSetPlayerHideName(const uint16_t playerId, const bool hide) override
+        {
+            if (playerId >= MAX_PLAYERS) return false;
+
+            SV::hiddenNameTable[playerId].store(hide, std::memory_order_release);
+            BroadcastPlayerHideName(playerId, hide);
+            return true;
+        }
+
+        bool SvGetPlayerHideName(const uint16_t playerId) override
+        {
+            if (playerId >= MAX_PLAYERS) return false;
+
+            return SV::hiddenNameTable[playerId].load(std::memory_order_acquire);
+        }
+
     };
+
+    static void BroadcastPlayerHideName(const uint16_t targetPlayerId, const bool hidden) noexcept
+    {
+        if (pNetGame == nullptr || pNetGame->pPlayerPool == nullptr)
+            return;
+
+        ControlPacket* controlPacket { nullptr };
+        PackAlloca(controlPacket, SV::ControlPacketType::playerHideName, sizeof(SV::PlayerHideNamePacket));
+        PackGetStruct(controlPacket, SV::PlayerHideNamePacket)->playerId = targetPlayerId;
+        PackGetStruct(controlPacket, SV::PlayerHideNamePacket)->hidden = hidden ? 1 : 0;
+
+        if (pNetGame->pPlayerPool->dwConnectedPlayers != 0)
+        {
+            const auto playerPoolSize = pNetGame->pPlayerPool->dwPlayerPoolSize;
+            for (uint16_t i { 0 }; i <= playerPoolSize; ++i)
+            {
+                if (!PlayerStore::IsPlayerHasPlugin(i))
+                    continue;
+                Network::SendControlPacket(i, *controlPacket);
+            }
+        }
+    }
+
+    static void SyncHiddenNamesToPlayer(const uint16_t listenerId) noexcept
+    {
+        if (listenerId >= MAX_PLAYERS || !PlayerStore::IsPlayerHasPlugin(listenerId))
+            return;
+
+        ControlPacket* controlPacket { nullptr };
+        PackAlloca(controlPacket, SV::ControlPacketType::playerHideName, sizeof(SV::PlayerHideNamePacket));
+
+        for (uint16_t i { 0 }; i < MAX_PLAYERS; ++i)
+        {
+            if (!SV::hiddenNameTable[i].load(std::memory_order_acquire))
+                continue;
+
+            PackGetStruct(controlPacket, SV::PlayerHideNamePacket)->playerId = i;
+            PackGetStruct(controlPacket, SV::PlayerHideNamePacket)->hidden = 1;
+            Network::SendControlPacket(listenerId, *controlPacket);
+        }
+    }
 
     static void BroadcastMutedTalkState(const uint16_t targetPlayerId, const bool active) noexcept
     {
@@ -723,16 +785,35 @@ namespace SV
         const auto pPlayerInfo = PlayerStore::RequestPlayerWithSharedAccess(playerId);
         if (pPlayerInfo != nullptr) initStruct.mute = pPlayerInfo->muteStatus.load(std::memory_order_relaxed);
         PlayerStore::ReleasePlayerWithSharedAccess(playerId);
+
+        if (playerId < MAX_PLAYERS)
+            SV::pendingHideSync[playerId].store(true, std::memory_order_release);
     }
 
     void DisconnectHandler(const uint16_t playerId) noexcept
     {
+        if (playerId < MAX_PLAYERS)
+        {
+            SV::pendingHideSync[playerId].store(false, std::memory_order_release);
+            if (SV::hiddenNameTable[playerId].exchange(false, std::memory_order_acq_rel))
+                BroadcastPlayerHideName(playerId, false);
+        }
         BroadcastMutedTalkState(playerId, false);
         PlayerStore::RemovePlayerFromStore(playerId);
     }
 
     static __forceinline void Tick() noexcept
     {
+        if (pNetGame != nullptr && pNetGame->pPlayerPool != nullptr && pNetGame->pPlayerPool->dwConnectedPlayers != 0)
+        {
+            const auto playerPoolSize = pNetGame->pPlayerPool->dwPlayerPoolSize;
+            for (uint16_t i { 0 }; i <= playerPoolSize; ++i)
+            {
+                if (SV::pendingHideSync[i].exchange(false, std::memory_order_acq_rel))
+                    SyncHiddenNamesToPlayer(i);
+            }
+        }
+
         for (const auto dlStream : SV::dlstreamList)
             dlStream->Tick();
 

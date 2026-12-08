@@ -13,6 +13,11 @@ Stream::Stream(const DWORD streamFlags, const StreamType type,
     , streamInfo(type, color, std::move(name))
 {}
 
+Stream::~Stream() noexcept
+{
+    this->Reset();
+}
+
 const StreamInfo& Stream::GetInfo() const noexcept
 {
     return this->streamInfo;

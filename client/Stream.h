@@ -41,7 +41,7 @@ protected:
 
 public:
 
-    virtual ~Stream() noexcept = default;
+    virtual ~Stream() noexcept;
 
 public:
 
@@ -79,13 +79,13 @@ private:
     const DWORD streamFlags;
     const StreamInfo streamInfo;
 
-    std::vector<ChannelPtr> channels;
-
     std::vector<PlayCallback> playCallbacks;
     std::vector<StopCallback> stopCallbacks;
 
     std::map<BYTE, ParameterPtr> parameters;
     std::map<DWORD, EffectPtr> effects;
+
+    std::vector<ChannelPtr> channels;
 
 };
 

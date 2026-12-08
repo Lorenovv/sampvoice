@@ -14,6 +14,8 @@
 #include <samp/CNetGame.h>
 #include <util/Logger.h>
 
+#include "SpeakerList.h"
+
 BlackList::LockedPlayer::LockedPlayer(std::string playerName, const WORD playerId) noexcept
     : playerName(std::move(playerName)), playerId(playerId) {}
 
@@ -230,6 +232,8 @@ BOOL __thiscall BlackList::CreatePlayerInPoolHook(SAMP::CPlayerPool* const _this
 BOOL __thiscall BlackList::DeletePlayerFromPoolHook(SAMP::CPlayerPool* const _this,
     const SAMP::ID nId, const int nReason) noexcept
 {
+    SpeakerList::OnPlayerDisconnect(nId);
+
     for (auto& playerInfo : BlackList::blackList)
     {
         if (playerInfo.playerId == nId)

@@ -142,6 +142,7 @@ void Plugin::OnExitGame() noexcept
     Network::Free();
 
     Plugin::streamTable.clear();
+    SpeakerList::ResetAll();
 
     Record::Free();
     Playback::Free();
@@ -619,7 +620,13 @@ void Plugin::ControlPacketHandler(const ControlPacket& controlPacket)
 
             Logger::LogToFile("[sv:dbg:plugin:deletestream] : stream(%p)", stData.stream);
 
-            Plugin::streamTable.erase(stData.stream);
+            const auto iter = Plugin::streamTable.find(stData.stream);
+            if (iter != Plugin::streamTable.end())
+            {
+                iter->second->Reset();
+                SpeakerList::OnStreamRemove(*iter->second);
+                Plugin::streamTable.erase(iter);
+            }
         } break;
         case SV::ControlPacketType::setStreamParameter:
         {
@@ -764,6 +771,13 @@ void Plugin::ControlPacketHandler(const ControlPacket& controlPacket)
             if (controlPacket.length != sizeof(stData)) break;
 
             SpeakerList::SetPlayerMutedTalk(stData.playerId, stData.active != 0);
+        } break;
+        case SV::ControlPacketType::playerHideName:
+        {
+            const auto& stData = *reinterpret_cast<const SV::PlayerHideNamePacket*>(controlPacket.data);
+            if (controlPacket.length != sizeof(stData)) break;
+
+            SpeakerList::SetPlayerHideName(stData.playerId, stData.hidden != 0);
         } break;
     }
 }

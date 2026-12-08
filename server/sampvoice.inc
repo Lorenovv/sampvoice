@@ -91,5 +91,15 @@ native SV_VOID:SvEffectAttachStream(SV_EFFECT:effect, SV_STREAM:stream);
 native SV_VOID:SvEffectDetachStream(SV_EFFECT:effect, SV_STREAM:stream);
 native SV_VOID:SvEffectDelete(SV_EFFECT:effect);
 
+native SV_BOOL:SvApplyClientSettings(SV_UINT:playerid, SV_UINT:mode, SV_UINT:kt, SV_UINT:kr, SV_UINT:mv, SV_UINT:pv, SV_UINT:rv, SV_UINT:sens, SV_UINT:s3d, SV_UINT:ds, SV_INT:devIndex = -1);
+native SV_BOOL:SvResetClientSettings(SV_UINT:playerid);
+native SV_BOOL:SvSetVoiceUiState(SV_UINT:playerid, SV_BOOL:open);
+native SV_BOOL:SvSetPlayerHideName(SV_UINT:playerid, SV_BOOL:hide);
+native SV_BOOL:SvGetPlayerHideName(SV_UINT:playerid);
+
 forward SV_VOID:OnPlayerActivationKeyPress(SV_UINT:playerid, SV_UINT:keyid);
 forward SV_VOID:OnPlayerActivationKeyRelease(SV_UINT:playerid, SV_UINT:keyid);
+forward SV_VOID:OnPlayerVoiceDevices(SV_UINT:playerid, SV_INT:selected, SV_INT:count, const SV_STR:devices[]);
+forward SV_VOID:OnPlayerVoiceDevice(SV_UINT:playerid, SV_INT:index, SV_INT:total, SV_INT:selected, const SV_STR:name[]);
+forward SV_VOID:OnPlayerVoiceLevel(SV_UINT:playerid, SV_INT:level);
+forward SV_VOID:OnPlayerVoiceSync(SV_UINT:playerid, SV_UINT:vmode, SV_UINT:kt, SV_UINT:kr, SV_UINT:mv, SV_UINT:pv, SV_UINT:rv, SV_UINT:sens, SV_UINT:s3d, SV_UINT:ds, SV_INT:devIndex);

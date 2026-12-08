@@ -103,7 +103,9 @@ void Pawn::RegisterScript(AMX* const amx)
 
         DefineNativeFunction(SvApplyClientSettings),
         DefineNativeFunction(SvResetClientSettings),
-        DefineNativeFunction(SvSetVoiceUiState)
+        DefineNativeFunction(SvSetVoiceUiState),
+        DefineNativeFunction(SvSetPlayerHideName),
+        DefineNativeFunction(SvGetPlayerHideName)
 
 #undef  DefineNativeFunction
     };
@@ -1253,6 +1255,41 @@ cell AMX_NATIVE_CALL Pawn::n_SvSetVoiceUiState(AMX* const amx, cell* const param
     const auto playerid = static_cast<uint16_t>(params[1]);
     const auto open = static_cast<bool>(params[2]);
     return Pawn::pInterface->SvSetVoiceUiState(playerid, open);
+}
+
+cell AMX_NATIVE_CALL Pawn::n_SvSetPlayerHideName(AMX* const amx, cell* const params)
+{
+    if (Pawn::pInterface == nullptr) return false;
+    if (params[0] != 2 * sizeof(cell)) return false;
+
+    const auto playerid = static_cast<uint16_t>(params[1]);
+    const auto hide = (params[2] != 0);
+
+    const auto result = Pawn::pInterface->SvSetPlayerHideName(playerid, hide);
+
+    if (Pawn::debugStatus) Logger::Log(
+        "[sv:dbg:pawn:SvSetPlayerHideName] : playerid(%hu), hide(%hhu) : return(%hhu)",
+        playerid, hide ? 1 : 0, result
+    );
+
+    return result;
+}
+
+cell AMX_NATIVE_CALL Pawn::n_SvGetPlayerHideName(AMX* const amx, cell* const params)
+{
+    if (Pawn::pInterface == nullptr) return false;
+    if (params[0] != 1 * sizeof(cell)) return false;
+
+    const auto playerid = static_cast<uint16_t>(params[1]);
+
+    const auto result = Pawn::pInterface->SvGetPlayerHideName(playerid);
+
+    if (Pawn::debugStatus) Logger::Log(
+        "[sv:dbg:pawn:SvGetPlayerHideName] : playerid(%hu) : return(%hhu)",
+        playerid, result
+    );
+
+    return result;
 }
 
 bool Pawn::debugStatus { false };

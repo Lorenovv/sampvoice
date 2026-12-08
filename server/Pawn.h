@@ -284,6 +284,11 @@ public:
     virtual bool    SvSetVoiceUiState              (uint16_t playerid,
                                                     bool open) = 0;
 
+    virtual bool    SvSetPlayerHideName            (uint16_t playerid,
+                                                    bool hide) = 0;
+
+    virtual bool    SvGetPlayerHideName            (uint16_t playerid) = 0;
+
 };
 
 using PawnInterfacePtr = std::unique_ptr<PawnInterface>;
@@ -361,6 +366,8 @@ private:
     static cell AMX_NATIVE_CALL n_SvApplyClientSettings(AMX* amx, cell* params);
     static cell AMX_NATIVE_CALL n_SvResetClientSettings(AMX* amx, cell* params);
     static cell AMX_NATIVE_CALL n_SvSetVoiceUiState(AMX* amx, cell* params);
+    static cell AMX_NATIVE_CALL n_SvSetPlayerHideName(AMX* amx, cell* params);
+    static cell AMX_NATIVE_CALL n_SvGetPlayerHideName(AMX* amx, cell* params);
 
 private:
 

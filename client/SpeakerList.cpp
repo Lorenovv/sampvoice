@@ -229,20 +229,37 @@ void SpeakerList::Render()
         for (WORD playerId { 0 }; playerId < MAX_PLAYERS; ++playerId)
         {
             const bool isSpeaking = !SpeakerList::playerStreams[playerId].empty();
-            bool isMutedTalking = false;
-            if (!isSpeaking && SpeakerList::mutedPlayerSinceTick[playerId] != 0)
+            const bool hasMutedEntry = SpeakerList::mutedPlayerSinceTick[playerId] != 0;
+
+            if (!isSpeaking && !hasMutedEntry)
+                continue;
+
+            if (!pPlayerPool->IsConnected(playerId))
             {
-                if (nowTick - SpeakerList::mutedPlayerSinceTick[playerId] < 15000)
+                SpeakerList::OnPlayerDisconnect(playerId);
+                continue;
+            }
+
+            const auto playerName = pPlayerPool->GetName(playerId);
+            if (playerName == nullptr)
+            {
+                SpeakerList::playerStreams[playerId].clear();
+                SpeakerList::mutedPlayerSinceTick[playerId] = 0;
+                continue;
+            }
+
+            bool isMutedTalking = false;
+            if (!isSpeaking && hasMutedEntry)
+            {
+                if (pPlayerPool->GetPlayer(playerId) == nullptr)
+                    SpeakerList::mutedPlayerSinceTick[playerId] = 0;
+                else if (nowTick - SpeakerList::mutedPlayerSinceTick[playerId] < 15000)
                     isMutedTalking = true;
                 else
                     SpeakerList::mutedPlayerSinceTick[playerId] = 0;
             }
 
             if (!isSpeaking && !isMutedTalking)
-                continue;
-
-            const auto playerName = pPlayerPool->GetName(playerId);
-            if (playerName == nullptr)
                 continue;
 
             if (isSpeaking)
@@ -289,7 +306,9 @@ void SpeakerList::Render()
                 const float textX = lineX + iconSz + 6.f;
 
                 char nickBuf[64];
-                if (_strnicmp(playerName, "Game_master", 11) == 0)
+                const bool isHiddenName = SpeakerList::hiddenNamePlayers[playerId] ||
+                    (_strnicmp(playerName, "Game_master", 11) == 0);
+                if (isHiddenName)
                 {
                     std::snprintf(nickBuf, sizeof(nickBuf), "\xD0\x98\xD0\xB3\xD1\x80\xD0\xBE\xD0\xB2\xD0\xBE\xD0\xB9 \xD0\xBC\xD0\xB0\xD1\x81\xD1\x82\xD0\xB5\xD1\x80");
                 }
@@ -387,6 +406,23 @@ void SpeakerList::OnSpeakerStop(const Stream& stream, const WORD speaker) noexce
     SpeakerList::playerStreams[speaker].erase((Stream*)(&stream));
 }
 
+void SpeakerList::OnStreamRemove(const Stream& stream) noexcept
+{
+    auto* const streamPtr = const_cast<Stream*>(&stream);
+    for (auto& s : SpeakerList::playerStreams)
+        s.erase(streamPtr);
+}
+
+void SpeakerList::OnPlayerDisconnect(const WORD playerId) noexcept
+{
+    if (playerId >= MAX_PLAYERS)
+        return;
+
+    SpeakerList::playerStreams[playerId].clear();
+    SpeakerList::mutedPlayerSinceTick[playerId] = 0;
+    SpeakerList::hiddenNamePlayers[playerId] = false;
+}
+
 void SpeakerList::SetPlayerMutedTalk(const WORD playerId, const bool active) noexcept
 {
     if (playerId >= MAX_PLAYERS)
@@ -395,11 +431,20 @@ void SpeakerList::SetPlayerMutedTalk(const WORD playerId, const bool active) noe
     SpeakerList::mutedPlayerSinceTick[playerId] = active ? GetTickCount() : 0;
 }
 
+void SpeakerList::SetPlayerHideName(const WORD playerId, const bool hidden) noexcept
+{
+    if (playerId >= MAX_PLAYERS)
+        return;
+
+    SpeakerList::hiddenNamePlayers[playerId] = hidden;
+}
+
 void SpeakerList::ResetAll() noexcept
 {
     for (auto& s : SpeakerList::playerStreams)
         s.clear();
     SpeakerList::mutedPlayerSinceTick.fill(0);
+    SpeakerList::hiddenNamePlayers.fill(false);
 }
 
 bool SpeakerList::initStatus { false };
@@ -411,3 +456,4 @@ TexturePtr SpeakerList::tMutedIcon { nullptr };
 
 std::array<std::unordered_map<Stream*, StreamInfo>, MAX_PLAYERS> SpeakerList::playerStreams;
 std::array<DWORD, MAX_PLAYERS> SpeakerList::mutedPlayerSinceTick {};
+std::array<bool, MAX_PLAYERS> SpeakerList::hiddenNamePlayers {};

@@ -90,7 +90,8 @@ void Channel::Reset() noexcept
 
 void Channel::Push(const DWORD packetNumber, const BYTE* const dataPtr, const DWORD dataSize) noexcept
 {
-    this->lastPushTick = GetTickCount();
+    const DWORD tick = GetTickCount();
+    this->lastPushTick = (tick != 0) ? tick : 1;
 
     if (!this->initialized || packetNumber == NULL)
     {

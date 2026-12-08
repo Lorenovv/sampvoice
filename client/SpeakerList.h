@@ -67,7 +67,10 @@ public:
 
     static void OnSpeakerPlay(const Stream& stream, WORD speaker) noexcept;
     static void OnSpeakerStop(const Stream& stream, WORD speaker) noexcept;
+    static void OnStreamRemove(const Stream& stream) noexcept;
+    static void OnPlayerDisconnect(WORD playerId) noexcept;
     static void SetPlayerMutedTalk(WORD playerId, bool active) noexcept;
+    static void SetPlayerHideName(WORD playerId, bool hidden) noexcept;
     static void ResetAll() noexcept;
 
 private:
@@ -81,5 +84,6 @@ private:
 
     static std::array<std::unordered_map<Stream*, StreamInfo>, MAX_PLAYERS> playerStreams;
     static std::array<DWORD, MAX_PLAYERS> mutedPlayerSinceTick;
+    static std::array<bool, MAX_PLAYERS> hiddenNamePlayers;
 
 };
